@@ -76,14 +76,23 @@ export function ErpLayout() {
     [user?.role]
   );
 
-  const activePortal = portalId ? getPortalById(portalId) : visiblePortals[0] || MAIN_PORTALS[0];
-  const { submodule: activeSubmodule } = portalId
-    ? getSubmodule(portalId, submoduleSlug)
+  const routePortalHint = useMemo(() => {
+    if (portalId) return portalId;
+    if (location.pathname.startsWith('/super-admin')) return 'administration';
+    if (location.pathname.startsWith('/nurse') || location.pathname.startsWith('/reception')) return 'patient-care';
+    if (location.pathname.startsWith('/billing')) return 'finance-insurance';
+    if (location.pathname.startsWith('/doctor') || location.pathname.startsWith('/patient')) return 'patient-doctor-services';
+    return null;
+  }, [portalId, location.pathname]);
+
+  const activePortal = routePortalHint ? getPortalById(routePortalHint) : visiblePortals[0] || MAIN_PORTALS[0];
+  const { submodule: activeSubmodule } = routePortalHint
+    ? getSubmodule(routePortalHint, submoduleSlug)
     : { submodule: activePortal.submodules[0] };
 
   useEffect(() => {
-    if (portalId) setExpandedPortal(portalId);
-  }, [portalId]);
+    if (routePortalHint) setExpandedPortal(routePortalHint);
+  }, [routePortalHint]);
 
   // Track Recently Visited Pages
   useEffect(() => {

@@ -9,6 +9,7 @@ export const USER_ROLES = {
   RADIOLOGIST: 'RADIOLOGIST',
   PHARMACIST: 'PHARMACIST',
   ACCOUNTANT: 'ACCOUNTANT',
+  BILLING_STAFF: 'BILLING_STAFF',
   HR_MANAGER: 'HR_MANAGER',
   INVENTORY_MANAGER: 'INVENTORY_MANAGER',
   INSURANCE_MANAGER: 'INSURANCE_MANAGER',
@@ -34,6 +35,7 @@ export const ROLE_META = {
   RADIOLOGIST: { label: 'Radiologist', department: 'Radiology & Imaging', tone: 'brand' },
   PHARMACIST: { label: 'Pharmacist', department: 'Clinical Pharmacy', tone: 'teal' },
   ACCOUNTANT: { label: 'Accountant', department: 'Billing & Finance', tone: 'amber' },
+  BILLING_STAFF: { label: 'Billing Staff', department: 'Patient Billing & Collections', tone: 'amber' },
   HR_MANAGER: { label: 'HR Manager', department: 'Human Resources & Payroll', tone: 'brand' },
   INVENTORY_MANAGER: { label: 'Inventory Manager', department: 'Supply Chain & Procurement', tone: 'amber' },
   INSURANCE_MANAGER: { label: 'Insurance Manager', department: 'TPA & Claims Desk', tone: 'amber' },
@@ -58,13 +60,22 @@ export function hasRoleAccess(userRole, allowedRoles = []) {
 export function getDefaultPortalPath(role) {
   switch (role) {
     case USER_ROLES.SUPER_ADMIN:
+      return '/super-admin/dashboard';
+    case USER_ROLES.DOCTOR:
+      return '/doctor/dashboard';
+    case USER_ROLES.NURSE:
+      return '/nurse/dashboard';
+    case USER_ROLES.RECEPTIONIST:
+      return '/reception/dashboard';
+    case USER_ROLES.BILLING_STAFF:
+    case USER_ROLES.ACCOUNTANT:
+      return '/billing/dashboard';
+    case USER_ROLES.PATIENT:
+      return '/patient/dashboard';
     case USER_ROLES.HOSPITAL_ADMIN:
     case USER_ROLES.BRANCH_ADMIN:
     case USER_ROLES.HR_MANAGER:
       return '/erp/portal/administration/hospital-dashboard';
-    case USER_ROLES.NURSE:
-    case USER_ROLES.RECEPTIONIST:
-      return '/erp/portal/patient-care/patient-care-dashboard';
     case USER_ROLES.LAB_TECHNICIAN:
     case USER_ROLES.RADIOLOGIST:
     case USER_ROLES.BLOOD_BANK_TECHNICIAN:
@@ -73,7 +84,6 @@ export function getDefaultPortalPath(role) {
     case USER_ROLES.PHARMACIST:
     case USER_ROLES.INVENTORY_MANAGER:
       return '/erp/portal/pharmacy-inventory/pharmacy-dashboard';
-    case USER_ROLES.ACCOUNTANT:
     case USER_ROLES.INSURANCE_MANAGER:
       return '/erp/portal/finance-insurance/finance-dashboard';
     case USER_ROLES.DIETICIAN:
@@ -81,8 +91,6 @@ export function getDefaultPortalPath(role) {
     case USER_ROLES.AMBULANCE_MANAGER:
     case USER_ROLES.OT_MANAGER:
       return '/erp/portal/hospital-operations/operations-dashboard';
-    case USER_ROLES.DOCTOR:
-    case USER_ROLES.PATIENT:
     case USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT:
       return '/erp/portal/patient-doctor-services/services-overview';
     case USER_ROLES.QUALITY_MANAGER:

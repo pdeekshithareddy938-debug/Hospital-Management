@@ -1,15 +1,17 @@
+import crypto from 'node:crypto';
 import { prisma } from '../config/database.js';
 import { ApiError } from '../utils/ApiError.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
-import { signAccessToken } from '../utils/jwt.js';
+import { generateOpaqueToken, hashOpaqueToken, signAccessToken } from '../utils/jwt.js';
 import { recordAuditLog } from './auditService.js';
 
-function sanitizeUser(user) {
+export function sanitizeUser(user) {
   return {
     id: user.id,
     hospitalId: user.hospitalId,
     branchId: user.branchId,
     email: user.email,
+    username: user.username || null,
     firstName: user.firstName,
     lastName: user.lastName,
     phone: user.phone,
@@ -19,22 +21,37 @@ function sanitizeUser(user) {
   };
 }
 
-export async function loginUser({ email, password, rememberMe = false }, req) {
-  const normalized = email.trim().toLowerCase();
-  const user = await prisma.user.findUnique({ where: { email: normalized } });
+function getRefreshTtlMs(rememberMe) {
+  return (rememberMe ? 7 * 24 : 24) * 60 * 60 * 1000;
+}
+
+export async function loginUser({ identifier, email, password, rememberMe = false }, req) {
+  const loginId = (identifier || email || '').trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: {
+      OR: [{ email: loginId }, { username: loginId }],
+    },
+  });
 
   if (!user) {
     await recordAuditLog({
       action: 'LOGIN_FAILED',
       resource: 'Auth',
       req,
-      metadata: { email: normalized, reason: 'USER_NOT_FOUND' },
+      metadata: { identifier: loginId, reason: 'USER_NOT_FOUND' },
     });
-    throw new ApiError(401, 'Invalid email or password.');
+    throw new ApiError(401, 'Invalid credentials.');
   }
 
   if (!user.isActive) {
-    throw new ApiError(403, 'Account is disabled. Contact Super Administrator.');
+    await recordAuditLog({
+      userId: user.id,
+      action: 'LOGIN_BLOCKED_INACTIVE',
+      resource: 'Auth',
+      resourceId: user.id,
+      req,
+    });
+    throw new ApiError(403, 'Account is deactivated. Contact Super Administrator.');
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
@@ -46,7 +63,7 @@ export async function loginUser({ email, password, rememberMe = false }, req) {
       req,
       metadata: { reason: 'INVALID_PASSWORD' },
     });
-    throw new ApiError(401, 'Invalid email or password.');
+    throw new ApiError(401, 'Invalid credentials.');
   }
 
   const updated = await prisma.user.update({
@@ -54,13 +71,19 @@ export async function loginUser({ email, password, rememberMe = false }, req) {
     data: { lastLoginAt: new Date() },
   });
 
-  const { token: accessToken, tokenId } = signAccessToken(updated, { rememberMe });
-  const ttlMs = (rememberMe ? 7 * 24 : 8) * 60 * 60 * 1000;
+  const { token: accessToken, tokenId } = signAccessToken(updated);
+  const rawRefreshToken = generateOpaqueToken(48);
+  const refreshTokenHash = hashOpaqueToken(rawRefreshToken);
+  const familyId = crypto.randomUUID();
+  const ttlMs = getRefreshTtlMs(Boolean(rememberMe));
 
   await prisma.userSession.create({
     data: {
       userId: updated.id,
       tokenId,
+      familyId,
+      refreshTokenHash,
+      rememberMe: Boolean(rememberMe),
       ipAddress: req?.ip || null,
       userAgent: req?.get('user-agent') || null,
       expiresAt: new Date(Date.now() + ttlMs),
@@ -73,17 +96,119 @@ export async function loginUser({ email, password, rememberMe = false }, req) {
     resource: 'Auth',
     resourceId: updated.id,
     req,
-    metadata: { rememberMe, tokenId },
+    metadata: { rememberMe: Boolean(rememberMe), tokenId },
   });
 
-  return { accessToken, rememberMe, user: sanitizeUser(updated) };
+  return {
+    accessToken,
+    refreshToken: rawRefreshToken,
+    rememberMe: Boolean(rememberMe),
+    ttlMs,
+    user: sanitizeUser(updated),
+  };
+}
+
+export async function refreshUserSession(rawRefreshToken, req) {
+  if (!rawRefreshToken) {
+    throw new ApiError(401, 'Refresh token is required.');
+  }
+
+  const tokenHash = hashOpaqueToken(rawRefreshToken);
+  const session = await prisma.userSession.findUnique({
+    where: { refreshTokenHash: tokenHash },
+    include: { user: true },
+  });
+
+  if (!session) {
+    throw new ApiError(401, 'Invalid refresh session.');
+  }
+
+  // Detect refresh token reuse: revoke entire token family immediately
+  if (session.revokedAt) {
+    if (session.familyId) {
+      await prisma.userSession.updateMany({
+        where: { familyId: session.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    await recordAuditLog({
+      userId: session.userId,
+      action: 'REFRESH_TOKEN_REUSE_DETECTED',
+      resource: 'Auth',
+      resourceId: session.id,
+      req,
+      metadata: { familyId: session.familyId },
+    });
+    throw new ApiError(401, 'Refresh token reuse detected. Session family revoked.');
+  }
+
+  if (new Date(session.expiresAt) <= new Date()) {
+    await prisma.userSession.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date() },
+    });
+    throw new ApiError(401, 'Refresh token expired. Please sign in again.');
+  }
+
+  if (!session.user.isActive) {
+    throw new ApiError(403, 'Account is deactivated. Contact Super Administrator.');
+  }
+
+  const { token: accessToken, tokenId: newTokenId } = signAccessToken(session.user);
+  const newRawRefreshToken = generateOpaqueToken(48);
+  const newRefreshTokenHash = hashOpaqueToken(newRawRefreshToken);
+  const ttlMs = getRefreshTtlMs(session.rememberMe);
+
+  await prisma.$transaction([
+    prisma.userSession.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date(), replacedByTokenId: newTokenId },
+    }),
+    prisma.userSession.create({
+      data: {
+        userId: session.userId,
+        tokenId: newTokenId,
+        familyId: session.familyId || crypto.randomUUID(),
+        refreshTokenHash: newRefreshTokenHash,
+        rememberMe: session.rememberMe,
+        ipAddress: req?.ip || null,
+        userAgent: req?.get('user-agent') || null,
+        expiresAt: new Date(Date.now() + ttlMs),
+      },
+    }),
+  ]);
+
+  await recordAuditLog({
+    userId: session.userId,
+    action: 'SESSION_REFRESHED',
+    resource: 'Auth',
+    resourceId: newTokenId,
+    req,
+  });
+
+  return {
+    accessToken,
+    refreshToken: newRawRefreshToken,
+    rememberMe: session.rememberMe,
+    ttlMs,
+    user: sanitizeUser(session.user),
+  };
 }
 
 export async function registerUser(payload, req) {
   const normalized = payload.email.trim().toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email: normalized } });
+  const usernameNorm = payload.username ? payload.username.trim().toLowerCase() : null;
+
+  const existing = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { email: normalized },
+        ...(usernameNorm ? [{ username: usernameNorm }] : []),
+      ],
+    },
+  });
   if (existing) {
-    throw new ApiError(409, 'An account with this email address already exists.');
+    throw new ApiError(409, 'An account with this email or username already exists.');
   }
 
   const hospitalId = payload.hospitalId || req.user?.hospitalId;
@@ -101,6 +226,7 @@ export async function registerUser(payload, req) {
       hospitalId: targetHospitalId,
       branchId: payload.branchId || req.user?.branchId || null,
       email: normalized,
+      username: usernameNorm,
       passwordHash,
       firstName: payload.firstName.trim(),
       lastName: payload.lastName.trim(),
@@ -121,6 +247,96 @@ export async function registerUser(payload, req) {
   return sanitizeUser(user);
 }
 
+// Public self-registration: STRICTLY forces role='PATIENT' and rejects privileged role attempts
+export async function registerPatientSelf(payload, req) {
+  if (payload.role && payload.role !== 'PATIENT') {
+    await recordAuditLog({
+      action: 'PRIVILEGE_ESCALATION_BLOCKED',
+      resource: 'Auth',
+      req,
+      metadata: { attemptedRole: payload.role, email: payload.email },
+    });
+    throw new ApiError(403, 'Public registration can only create PATIENT accounts.');
+  }
+
+  const normalized = payload.email.trim().toLowerCase();
+  const usernameNorm = payload.username ? payload.username.trim().toLowerCase() : null;
+
+  const existing = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { email: normalized },
+        ...(usernameNorm ? [{ username: usernameNorm }] : []),
+      ],
+    },
+  });
+  if (existing) {
+    throw new ApiError(409, 'An account with this email or username already exists.');
+  }
+
+  const hospital = await prisma.hospital.findFirst({ where: { isActive: true } });
+  const branch = hospital
+    ? await prisma.branch.findFirst({ where: { hospitalId: hospital.id, isMainBranch: true } })
+    : null;
+  if (!hospital || !branch) {
+    throw new ApiError(500, 'Hospital configuration missing.');
+  }
+
+  const passwordHash = await hashPassword(payload.password);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        hospitalId: hospital.id,
+        branchId: branch.id,
+        email: normalized,
+        username: usernameNorm,
+        passwordHash,
+        firstName: payload.firstName.trim(),
+        lastName: payload.lastName.trim(),
+        phone: payload.phone.trim(),
+        role: 'PATIENT',
+        isActive: true,
+      },
+    });
+
+    const count = await tx.patient.count();
+    const mrn = `M360-PAT-${String(count + 1).padStart(4, '0')}`;
+
+    const patient = await tx.patient.create({
+      data: {
+        hospitalId: hospital.id,
+        branchId: branch.id,
+        mrn,
+        qrToken: `QR-${mrn}-${Date.now()}`,
+        userId: user.id,
+        firstName: payload.firstName.trim(),
+        lastName: payload.lastName.trim(),
+        dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : new Date('1995-01-01'),
+        gender: payload.gender || 'PREFER_NOT_TO_SAY',
+        phone: payload.phone.trim(),
+        email: normalized,
+        consentSigned: true,
+      },
+    });
+
+    return { user, patient };
+  });
+
+  await recordAuditLog({
+    userId: created.user.id,
+    action: 'PATIENT_SELF_REGISTERED',
+    resource: 'User',
+    resourceId: created.user.id,
+    req,
+  });
+
+  return {
+    user: sanitizeUser(created.user),
+    mrn: created.patient.mrn,
+  };
+}
+
 export async function changeUserPassword(userId, { currentPassword, newPassword }, req) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new ApiError(404, 'User not found.');
@@ -131,10 +347,10 @@ export async function changeUserPassword(userId, { currentPassword, newPassword 
   }
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash },
-  });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+    prisma.userSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
 
   await recordAuditLog({
     userId,
@@ -147,11 +363,28 @@ export async function changeUserPassword(userId, { currentPassword, newPassword 
   return { changed: true };
 }
 
-export async function requestPasswordReset({ email }, req) {
-  const normalized = email.trim().toLowerCase();
-  const user = await prisma.user.findUnique({ where: { email: normalized }, select: { id: true, isActive: true } });
+export async function requestPasswordReset({ email, identifier }, req) {
+  const lookup = (identifier || email || '').trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: { OR: [{ email: lookup }, { username: lookup }] },
+    select: { id: true, isActive: true },
+  });
 
+  let devToken = null;
   if (user?.isActive) {
+    const rawToken = generateOpaqueToken(24);
+    const tokenHash = hashOpaqueToken(rawToken);
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    });
+    if (process.env.NODE_ENV !== 'production') {
+      devToken = rawToken;
+    }
+
     await recordAuditLog({
       userId: user.id,
       action: 'PASSWORD_RESET_REQUESTED',
@@ -163,7 +396,39 @@ export async function requestPasswordReset({ email }, req) {
 
   return {
     accepted: true,
+    // Generic message prevents user enumeration
     message:
-      'If an active account exists for this email, a password reset audit request has been logged for administrator verification.',
+      'If an active hospital account matches your request, password reset instructions have been processed.',
+    ...(devToken && process.env.EXPOSE_DEV_RESET_TOKEN === 'true' ? { devResetToken: devToken } : {}),
   };
+}
+
+export async function resetPasswordWithToken({ token, newPassword }, req) {
+  const tokenHash = hashOpaqueToken(token.trim());
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    include: { user: true },
+  });
+
+  if (!record || record.usedAt || new Date(record.expiresAt) <= new Date()) {
+    throw new ApiError(400, 'Invalid or expired password reset token.');
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
+    prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
+    prisma.userSession.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
+
+  await recordAuditLog({
+    userId: record.userId,
+    action: 'PASSWORD_RESET_COMPLETED',
+    resource: 'Auth',
+    resourceId: record.userId,
+    req,
+  });
+
+  return { reset: true };
 }

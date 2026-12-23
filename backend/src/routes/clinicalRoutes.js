@@ -47,7 +47,7 @@ const CLINICAL_AND_INTAKE = [
   USER_ROLES.RECEPTIONIST,
 ];
 
-router.get('/patients', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.PATIENT, USER_ROLES.MEDICAL_RECORDS_OFFICER), listPatients);
+router.get('/patients', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.BILLING_STAFF, USER_ROLES.ACCOUNTANT, USER_ROLES.PATIENT, USER_ROLES.MEDICAL_RECORDS_OFFICER), listPatients);
 router.post('/patients', authorizeRoles(...CLINICAL_AND_INTAKE), validateBody(createPatientSchema), createPatient);
 router.patch('/patients/:id', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.MEDICAL_RECORDS_OFFICER), validateBody(updatePatientSchema), updatePatient);
 router.get('/patients/:id', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.PATIENT, USER_ROLES.MEDICAL_RECORDS_OFFICER), getPatientById);

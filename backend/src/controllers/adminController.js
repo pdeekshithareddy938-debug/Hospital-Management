@@ -1,8 +1,11 @@
 import { prisma } from '../config/database.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { resolveTenantScope } from '../middleware/roleMiddleware.js';
-import { registerUser } from '../services/authService.js';
-import { ALL_ROLES, ROLE_PERMISSIONS } from '../config/roles.js';
+import { registerUser, sanitizeUser } from '../services/authService.js';
+import { ALL_ROLES, ROLE_PERMISSIONS, USER_ROLES } from '../config/roles.js';
+import { ApiError } from '../utils/ApiError.js';
+import { hashPassword } from '../utils/password.js';
+import { recordAuditLog } from '../services/auditService.js';
 
 export const getBranches = asyncHandler(async (req, res) => {
   const { hospitalId, branchId } = resolveTenantScope(req);
@@ -44,15 +47,33 @@ export const createDepartment = asyncHandler(async (req, res) => {
 
 export const getUsers = asyncHandler(async (req, res) => {
   const { hospitalId, branchId } = resolveTenantScope(req);
+  const q = (req.query.q || '').trim();
+  const role = (req.query.role || '').trim();
+  const isActiveParam = req.query.isActive;
+
   const where = {
     hospitalId,
     ...(req.user.role === 'BRANCH_ADMIN' && branchId ? { branchId } : {}),
+    ...(role ? { role } : {}),
+    ...(isActiveParam === 'true' ? { isActive: true } : isActiveParam === 'false' ? { isActive: false } : {}),
+    ...(q
+      ? {
+          OR: [
+            { email: { contains: q, mode: 'insensitive' } },
+            { username: { contains: q, mode: 'insensitive' } },
+            { firstName: { contains: q, mode: 'insensitive' } },
+            { lastName: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
   };
+
   const users = await prisma.user.findMany({
     where,
     select: {
       id: true,
       email: true,
+      username: true,
       firstName: true,
       lastName: true,
       phone: true,
@@ -60,6 +81,7 @@ export const getUsers = asyncHandler(async (req, res) => {
       isActive: true,
       branchId: true,
       lastLoginAt: true,
+      createdAt: true,
       branch: { select: { name: true, code: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -68,8 +90,108 @@ export const getUsers = asyncHandler(async (req, res) => {
 });
 
 export const createAdminUser = asyncHandler(async (req, res) => {
+  if (req.body.role === USER_ROLES.SUPER_ADMIN && req.user.role !== USER_ROLES.SUPER_ADMIN) {
+    throw new ApiError(403, 'Only a Super Administrator can create another Super Administrator.');
+  }
   const user = await registerUser(req.body, req);
   res.status(201).json({ success: true, message: 'User created.', data: { user } });
+});
+
+export const updateAdminUser = asyncHandler(async (req, res) => {
+  const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!existing || existing.hospitalId !== req.user.hospitalId) {
+    throw new ApiError(404, 'User not found.');
+  }
+  if (existing.id === req.user.id && req.body.role && req.body.role !== existing.role) {
+    throw new ApiError(400, 'You cannot change your own active role.');
+  }
+  if (req.body.role === USER_ROLES.SUPER_ADMIN && req.user.role !== USER_ROLES.SUPER_ADMIN) {
+    throw new ApiError(403, 'Only a Super Administrator can assign SUPER_ADMIN role.');
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: existing.id },
+    data: {
+      firstName: req.body.firstName?.trim() ?? existing.firstName,
+      lastName: req.body.lastName?.trim() ?? existing.lastName,
+      phone: req.body.phone !== undefined ? req.body.phone : existing.phone,
+      username: req.body.username !== undefined ? req.body.username?.trim().toLowerCase() || null : existing.username,
+      role: req.body.role ?? existing.role,
+      branchId: req.body.branchId !== undefined ? req.body.branchId : existing.branchId,
+    },
+  });
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'USER_UPDATED',
+    resource: 'User',
+    resourceId: updated.id,
+    req,
+    metadata: { role: updated.role },
+  });
+
+  res.status(200).json({ success: true, message: 'User updated.', data: { user: sanitizeUser(updated) } });
+});
+
+export const updateUserStatus = asyncHandler(async (req, res) => {
+  const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!existing || existing.hospitalId !== req.user.hospitalId) {
+    throw new ApiError(404, 'User not found.');
+  }
+  if (existing.id === req.user.id && !req.body.isActive) {
+    throw new ApiError(400, 'You cannot deactivate your own active Super Admin account.');
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.update({
+      where: { id: existing.id },
+      data: { isActive: Boolean(req.body.isActive) },
+    });
+    if (!req.body.isActive) {
+      await tx.userSession.updateMany({
+        where: { userId: existing.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return user;
+  });
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: updated.isActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',
+    resource: 'User',
+    resourceId: updated.id,
+    req,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: `Account ${updated.isActive ? 'activated' : 'deactivated'}.`,
+    data: { user: sanitizeUser(updated) },
+  });
+});
+
+export const adminResetUserPassword = asyncHandler(async (req, res) => {
+  const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!existing || existing.hospitalId !== req.user.hospitalId) {
+    throw new ApiError(404, 'User not found.');
+  }
+
+  const passwordHash = await hashPassword(req.body.newPassword);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: existing.id }, data: { passwordHash } }),
+    prisma.userSession.updateMany({ where: { userId: existing.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'ADMIN_PASSWORD_RESET',
+    resource: 'User',
+    resourceId: existing.id,
+    req,
+  });
+
+  res.status(200).json({ success: true, message: 'User password reset and active sessions revoked.' });
 });
 
 export const getRolesMatrix = asyncHandler(async (_req, res) => {

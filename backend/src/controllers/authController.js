@@ -1,19 +1,96 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { loginUser, registerUser, requestPasswordReset, changeUserPassword } from '../services/authService.js';
+import {
+  loginUser,
+  refreshUserSession,
+  registerUser,
+  registerPatientSelf,
+  requestPasswordReset,
+  resetPasswordWithToken,
+  changeUserPassword,
+} from '../services/authService.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { ROLE_PERMISSIONS } from '../config/roles.js';
 import { prisma } from '../config/database.js';
+import { env } from '../config/env.js';
+import { generateOpaqueToken } from '../utils/jwt.js';
+
+const REFRESH_COOKIE = 'micro360_refresh_token';
+const CSRF_COOKIE = 'micro360_csrf';
+
+function setAuthCookies(res, refreshToken, ttlMs, rememberMe) {
+  const cookieBase = {
+    secure: env.isProd,
+    sameSite: 'lax',
+    path: '/',
+    ...(rememberMe ? { maxAge: ttlMs } : {}),
+  };
+
+  res.cookie(REFRESH_COOKIE, refreshToken, {
+    ...cookieBase,
+    httpOnly: true,
+  });
+
+  res.cookie(CSRF_COOKIE, generateOpaqueToken(24), {
+    ...cookieBase,
+    httpOnly: false,
+  });
+}
+
+function clearAuthCookies(res) {
+  res.clearCookie(REFRESH_COOKIE, { path: '/' });
+  res.clearCookie(CSRF_COOKIE, { path: '/' });
+}
 
 export const login = asyncHandler(async (req, res) => {
   const result = await loginUser(req.body, req);
+  setAuthCookies(res, result.refreshToken, result.ttlMs, result.rememberMe);
+
   res.status(200).json({
     success: true,
     message: 'Authentication successful.',
     data: {
-      ...result,
+      accessToken: result.accessToken,
+      rememberMe: result.rememberMe,
+      user: result.user,
       permissions: ROLE_PERMISSIONS[result.user.role] || [],
     },
   });
+});
+
+export const refresh = asyncHandler(async (req, res) => {
+  const cookieToken = req.cookies?.[REFRESH_COOKIE];
+  const bodyToken = req.body?.refreshToken;
+  const rawToken = cookieToken || bodyToken;
+
+  // Enforce CSRF double-submit verification when authenticating via HttpOnly cookie
+  if (cookieToken) {
+    const csrfCookie = req.cookies?.[CSRF_COOKIE];
+    const csrfHeader = req.get('x-csrf-token');
+    if (!csrfCookie || !csrfHeader || csrfCookie !== csrfHeader) {
+      return res.status(403).json({
+        success: false,
+        message: 'CSRF validation failed for cookie session refresh.',
+      });
+    }
+  }
+
+  try {
+    const result = await refreshUserSession(rawToken, req);
+    setAuthCookies(res, result.refreshToken, result.ttlMs, result.rememberMe);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Session refreshed.',
+      data: {
+        accessToken: result.accessToken,
+        user: result.user,
+        permissions: ROLE_PERMISSIONS[result.user.role] || [],
+      },
+    });
+  } catch (error) {
+    clearAuthCookies(res);
+    throw error;
+  }
 });
 
 export const register = asyncHandler(async (req, res) => {
@@ -22,6 +99,15 @@ export const register = asyncHandler(async (req, res) => {
     success: true,
     message: 'User account provisioned successfully.',
     data: { user },
+  });
+});
+
+export const registerPatient = asyncHandler(async (req, res) => {
+  const result = await registerPatientSelf(req.body, req);
+  res.status(201).json({
+    success: true,
+    message: 'Patient account registered successfully.',
+    data: result,
   });
 });
 
@@ -44,8 +130,19 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   });
 });
 
+export const resetPassword = asyncHandler(async (req, res) => {
+  const result = await resetPasswordWithToken(req.body, req);
+  clearAuthCookies(res);
+  res.status(200).json({
+    success: true,
+    message: 'Password has been reset successfully. Please sign in.',
+    data: result,
+  });
+});
+
 export const changePassword = asyncHandler(async (req, res) => {
   await changeUserPassword(req.user.id, req.body, req);
+  clearAuthCookies(res);
   res.status(200).json({ success: true, message: 'Password updated successfully.' });
 });
 
@@ -65,6 +162,7 @@ export const logout = asyncHandler(async (req, res) => {
       data: { revokedAt: new Date() },
     });
   }
+  clearAuthCookies(res);
   await recordAuditLog({
     userId: req.user?.id,
     action: 'LOGOUT',

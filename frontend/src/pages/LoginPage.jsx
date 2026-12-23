@@ -1,9 +1,20 @@
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Cross, Eye, EyeOff, KeyRound, Lock, LogIn } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Cross,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogIn,
+  UserPlus,
+} from 'lucide-react';
 import { Button, Input, Modal } from '../components/ui';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../context/ToastContext';
 import { erpService } from '../services/erpService';
 import { ROLE_META, USER_ROLES, getDefaultPortalPath } from '../utilities/roles';
@@ -11,19 +22,46 @@ import { ROLE_META, USER_ROLES, getDefaultPortalPath } from '../utilities/roles'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginPage() {
-  const { user: currentUser, isAuthenticated, loading, login, enterPreview } = useAuth();
+  const {
+    user: currentUser,
+    isAuthenticated,
+    loading,
+    sessionExpiredMessage,
+    clearSessionExpiredMessage,
+    login,
+    registerPatient,
+    enterPreview,
+  } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
-  const emailRef = useRef(null);
+  const identifierRef = useRef(null);
   const passwordRef = useRef(null);
   const [authError, setAuthError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [previewRole, setPreviewRole] = useState(USER_ROLES.SUPER_ADMIN);
+
+  // Forgot & Reset Password modal state
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotStep, setForgotStep] = useState('request'); // 'request' | 'reset'
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
   const [forgotMsg, setForgotMsg] = useState({ error: '', success: '' });
   const [forgotBusy, setForgotBusy] = useState(false);
+
+  // Patient self-registration modal state
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [regForm, setRegForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    username: '',
+    phone: '',
+    password: '',
+  });
+  const [regError, setRegError] = useState('');
+  const [regBusy, setRegBusy] = useState(false);
 
   const {
     control,
@@ -35,7 +73,7 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     mode: 'onSubmit',
-    defaultValues: { email: '', password: '', rememberMe: true },
+    defaultValues: { identifier: '', password: '', rememberMe: true },
   });
 
   if (!loading && isAuthenticated) {
@@ -45,24 +83,25 @@ export function LoginPage() {
   const onFormSubmit = async (e) => {
     e.preventDefault();
     setAuthError('');
+    if (sessionExpiredMessage) clearSessionExpiredMessage();
 
-    const domEmail = emailRef.current?.value ?? '';
+    const domIdentifier = identifierRef.current?.value ?? '';
     const domPassword = passwordRef.current?.value ?? '';
-    if (domEmail) setValue('email', domEmail, { shouldValidate: false });
+    if (domIdentifier) setValue('identifier', domIdentifier, { shouldValidate: false });
     if (domPassword) setValue('password', domPassword, { shouldValidate: false });
 
     await handleSubmit(async (values) => {
-      const email = (values.email || domEmail).trim();
+      const identifier = (values.identifier || domIdentifier).trim();
       const password = values.password || domPassword;
 
-      if (!email) return setError('email', { message: 'Hospital email is required.' });
-      if (!EMAIL_RE.test(email)) return setError('email', { message: 'Enter a valid email address.' });
+      if (!identifier) return setError('identifier', { message: 'Hospital email or username is required.' });
+      if (identifier.length < 3) return setError('identifier', { message: 'Enter a valid email or username.' });
       if (!password) return setError('password', { message: 'Password is required.' });
       if (password.length < 8) return setError('password', { message: 'Password must be at least 8 characters.' });
 
       clearErrors();
       try {
-        const user = await login({ email, password, rememberMe: Boolean(values.rememberMe) });
+        const user = await login({ identifier, password, rememberMe: Boolean(values.rememberMe) });
         addToast({
           title: 'Signed in to MICRO360 ERP',
           message: `Welcome, ${user.firstName} ${user.lastName} (${ROLE_META[user.role]?.label || user.role})`,
@@ -88,18 +127,89 @@ export function LoginPage() {
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setForgotMsg({ error: '', success: '' });
-    if (!EMAIL_RE.test(forgotEmail.trim())) {
-      setForgotMsg({ error: 'Enter a valid registered hospital email.', success: '' });
+    if (forgotIdentifier.trim().length < 3) {
+      setForgotMsg({ error: 'Enter your registered hospital email or username.', success: '' });
       return;
     }
     setForgotBusy(true);
     try {
-      const res = await erpService.forgotPassword(forgotEmail.trim());
+      const res = await erpService.forgotPassword(forgotIdentifier.trim());
+      if (res?.data?.devResetToken) {
+        setResetToken(res.data.devResetToken);
+      }
       setForgotMsg({ error: '', success: res.message });
+      setForgotStep('reset');
     } catch (err) {
       setForgotMsg({ error: err.message, success: '' });
     } finally {
       setForgotBusy(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setForgotMsg({ error: '', success: '' });
+    if (resetToken.trim().length < 16) {
+      setForgotMsg({ error: 'Enter the valid reset token provided by MICRO360.', success: '' });
+      return;
+    }
+    if (resetNewPassword.length < 8) {
+      setForgotMsg({ error: 'New password must be at least 8 characters.', success: '' });
+      return;
+    }
+    setForgotBusy(true);
+    try {
+      const res = await erpService.resetPassword({
+        token: resetToken.trim(),
+        newPassword: resetNewPassword,
+      });
+      setForgotMsg({ error: '', success: res.message });
+      addToast({ title: 'Password Reset', message: 'You may now sign in with your new password.', tone: 'success' });
+      setResetNewPassword('');
+    } catch (err) {
+      setForgotMsg({ error: err.message, success: '' });
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const handlePatientRegister = async (e) => {
+    e.preventDefault();
+    setRegError('');
+    if (!regForm.firstName.trim() || !regForm.lastName.trim()) {
+      return setRegError('First name and last name are required.');
+    }
+    if (!EMAIL_RE.test(regForm.email.trim())) {
+      return setRegError('Valid email address is required.');
+    }
+    if (regForm.phone.trim().length < 7) {
+      return setRegError('Valid mobile phone number is required.');
+    }
+    if (regForm.password.length < 8) {
+      return setRegError('Password must be at least 8 characters.');
+    }
+    setRegBusy(true);
+    try {
+      await registerPatient({
+        firstName: regForm.firstName.trim(),
+        lastName: regForm.lastName.trim(),
+        email: regForm.email.trim(),
+        ...(regForm.username.trim() ? { username: regForm.username.trim() } : {}),
+        phone: regForm.phone.trim(),
+        password: regForm.password,
+      });
+      addToast({
+        title: 'Patient Account Created',
+        message: 'Registered securely under PATIENT role. Please sign in.',
+        tone: 'success',
+      });
+      setValue('identifier', regForm.email.trim());
+      setRegisterOpen(false);
+      setRegForm({ firstName: '', lastName: '', email: '', username: '', phone: '', password: '' });
+    } catch (err) {
+      setRegError(err.message || 'Registration failed.');
+    } finally {
+      setRegBusy(false);
     }
   };
 
@@ -111,6 +221,17 @@ export function LoginPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Hospital Website
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setRegError('');
+              setRegisterOpen(true);
+            }}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-emerald-400"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Patient Sign Up
+          </button>
         </div>
 
         <div className="mb-6 flex flex-col items-center text-center">
@@ -126,35 +247,35 @@ export function LoginPage() {
         </div>
 
         <div className="rounded-2xl border border-[#E8EAED] bg-white p-6 shadow-elevated sm:p-8 dark:border-slate-800 dark:bg-[#0F1E33]">
-          {authError && (
+          {(authError || sessionExpiredMessage) && (
             <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{authError}</span>
+              <span>{authError || sessionExpiredMessage}</span>
             </div>
           )}
 
           <form onSubmit={onFormSubmit} className="space-y-4" noValidate>
             <Controller
-              name="email"
+              name="identifier"
               control={control}
               render={({ field }) => (
                 <Input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  label="Hospital Email"
-                  placeholder="superadmin@micro360.local"
+                  id="login-identifier"
+                  type="text"
+                  autoComplete="username"
+                  label="Hospital Email or Username"
+                  placeholder="superadmin@micro360.local or superadmin"
                   ref={(n) => {
-                    emailRef.current = n;
+                    identifierRef.current = n;
                     field.ref(n);
                   }}
                   value={field.value}
                   onChange={(e) => {
                     field.onChange(e.target.value);
-                    if (errors.email) clearErrors('email');
+                    if (errors.identifier) clearErrors('identifier');
                   }}
                   onBlur={field.onBlur}
-                  error={errors.email?.message}
+                  error={errors.identifier?.message}
                 />
               )}
             />
@@ -207,8 +328,10 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setForgotEmail(emailRef.current?.value || '');
+                  setForgotIdentifier(identifierRef.current?.value || '');
+                  setForgotStep('request');
                   setForgotMsg({ error: '', success: '' });
+                  setResetNewPassword('');
                   setForgotOpen(true);
                 }}
                 className="font-semibold text-[#2563EB] hover:underline"
@@ -225,7 +348,7 @@ export function LoginPage() {
           <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-[#E8EAED] dark:bg-slate-700" />
             <span className="text-[11px] font-medium uppercase tracking-wider text-[#8898AA]">
-              Or 22-Role Demo Preview
+              Or Role Demo Preview
             </span>
             <div className="h-px flex-1 bg-[#E8EAED] dark:bg-slate-700" />
           </div>
@@ -263,29 +386,144 @@ export function LoginPage() {
         isOpen={forgotOpen}
         onClose={() => setForgotOpen(false)}
         title="Reset Account Password"
-        subtitle="Logs a verified password reset request with the MICRO360 administrator desk."
+        subtitle={
+          forgotStep === 'request'
+            ? 'Request a time-limited password reset token without revealing account existence.'
+            : 'Enter your reset token and choose a strong new password.'
+        }
       >
-        <form onSubmit={handleForgotSubmit} className="space-y-4">
-          {forgotMsg.error && (
-            <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{forgotMsg.error}</p>
-          )}
-          {forgotMsg.success && (
-            <div className="flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-700">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{forgotMsg.success}</span>
+        {forgotStep === 'request' ? (
+          <form onSubmit={handleForgotSubmit} className="space-y-4">
+            {forgotMsg.error && (
+              <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{forgotMsg.error}</p>
+            )}
+            <Input
+              id="fp-identifier"
+              type="text"
+              label="Hospital Email or Username"
+              value={forgotIdentifier}
+              onChange={(e) => setForgotIdentifier(e.target.value)}
+              placeholder="name@micro360.local or username"
+            />
+            <div className="flex justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMsg({ error: '', success: '' });
+                  setForgotStep('reset');
+                }}
+                className="text-xs font-semibold text-[#2563EB] hover:underline"
+              >
+                Already have a reset token?
+              </button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setForgotOpen(false)}>Close</Button>
+                <Button type="submit" size="sm" loading={forgotBusy} icon={KeyRound}>Request Reset</Button>
+              </div>
             </div>
+          </form>
+        ) : (
+          <form onSubmit={handleResetSubmit} className="space-y-4">
+            {forgotMsg.error && (
+              <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{forgotMsg.error}</p>
+            )}
+            {forgotMsg.success && (
+              <div className="flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-700">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{forgotMsg.success}</span>
+              </div>
+            )}
+            <Input
+              id="fp-token"
+              type="text"
+              label="Password Reset Token"
+              value={resetToken}
+              onChange={(e) => setResetToken(e.target.value)}
+              placeholder="Paste reset token"
+            />
+            <Input
+              id="fp-new-pw"
+              type="password"
+              label="New Password (min 8 chars)"
+              value={resetNewPassword}
+              onChange={(e) => setResetNewPassword(e.target.value)}
+              placeholder="Enter new password"
+            />
+            <div className="flex justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMsg({ error: '', success: '' });
+                  setForgotStep('request');
+                }}
+                className="text-xs font-semibold text-[#626A73] hover:underline"
+              >
+                Back to request
+              </button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setForgotOpen(false)}>Close</Button>
+                <Button type="submit" size="sm" loading={forgotBusy} icon={KeyRound}>Reset Password</Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        title="Patient Portal Registration"
+        subtitle="Self-registration strictly creates a PATIENT account. Staff accounts are provisioned by Super Admin."
+      >
+        <form onSubmit={handlePatientRegister} className="space-y-3">
+          {regError && (
+            <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{regError}</p>
           )}
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              id="reg-first"
+              label="First Name"
+              value={regForm.firstName}
+              onChange={(e) => setRegForm((p) => ({ ...p, firstName: e.target.value }))}
+            />
+            <Input
+              id="reg-last"
+              label="Last Name"
+              value={regForm.lastName}
+              onChange={(e) => setRegForm((p) => ({ ...p, lastName: e.target.value }))}
+            />
+          </div>
           <Input
-            id="fp-email"
+            id="reg-email"
             type="email"
-            label="Hospital Email"
-            value={forgotEmail}
-            onChange={(e) => setForgotEmail(e.target.value)}
-            placeholder="name@micro360.local"
+            label="Email Address"
+            value={regForm.email}
+            onChange={(e) => setRegForm((p) => ({ ...p, email: e.target.value }))}
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setForgotOpen(false)}>Close</Button>
-            <Button type="submit" size="sm" loading={forgotBusy} icon={KeyRound}>Submit Request</Button>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              id="reg-username"
+              label="Username (Optional)"
+              value={regForm.username}
+              onChange={(e) => setRegForm((p) => ({ ...p, username: e.target.value }))}
+            />
+            <Input
+              id="reg-phone"
+              label="Mobile Phone"
+              value={regForm.phone}
+              onChange={(e) => setRegForm((p) => ({ ...p, phone: e.target.value }))}
+            />
+          </div>
+          <Input
+            id="reg-password"
+            type="password"
+            label="Password (min 8 characters)"
+            value={regForm.password}
+            onChange={(e) => setRegForm((p) => ({ ...p, password: e.target.value }))}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setRegisterOpen(false)}>Cancel</Button>
+            <Button type="submit" size="sm" loading={regBusy} icon={UserPlus}>Create Patient Account</Button>
           </div>
         </form>
       </Modal>

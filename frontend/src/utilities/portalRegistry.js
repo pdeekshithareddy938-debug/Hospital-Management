@@ -164,7 +164,7 @@ export const MAIN_PORTALS = [
     shortName: 'Finance & Insurance',
     icon: Receipt,
     description: 'Departmental billing, collections, refunds, expenses, and insurance claims.',
-    allowedRoles: [...ADMIN_ROLES, USER_ROLES.ACCOUNTANT, USER_ROLES.RECEPTIONIST, USER_ROLES.INSURANCE_MANAGER],
+    allowedRoles: [...ADMIN_ROLES, USER_ROLES.ACCOUNTANT, USER_ROLES.BILLING_STAFF, USER_ROLES.RECEPTIONIST, USER_ROLES.INSURANCE_MANAGER],
     submodules: [
       { slug: 'finance-dashboard', name: 'Finance Dashboard', engine: 'portal-dashboard', description: "Today's revenue, collections, outstanding balances, and claims." },
       { slug: 'patient-billing', name: 'Patient Billing', engine: 'billing', preset: 'GENERAL', description: 'Consolidated billing with automatic tax and authorized discounts.' },

@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { hasRoleAccess } from '../utilities/roles';
 
 export function ProtectedRoute({ allowedRoles = [] }) {
@@ -18,7 +18,7 @@ export function ProtectedRoute({ allowedRoles = [] }) {
   }
 
   if (allowedRoles.length > 0 && !hasRoleAccess(user?.role, allowedRoles)) {
-    return <Navigate to="/erp/unauthorized" replace />;
+    return <Navigate to="/unauthorized" replace />;
   }
 
   return <Outlet />;

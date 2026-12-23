@@ -7,6 +7,10 @@ import {
   createBranchSchema,
   createDepartmentSchema,
   updateRolePermissionsSchema,
+  adminCreateUserSchema,
+  adminUpdateUserSchema,
+  adminUpdateUserStatusSchema,
+  adminResetUserPasswordSchema,
 } from '../validators/erpValidators.js';
 import {
   getBranches,
@@ -15,6 +19,9 @@ import {
   createDepartment,
   getUsers,
   createAdminUser,
+  updateAdminUser,
+  updateUserStatus,
+  adminResetUserPassword,
   getRolesMatrix,
   updateRolePermissions,
   getAuditLogs,
@@ -30,7 +37,10 @@ router.get('/departments', getDepartments);
 router.post('/departments', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN), validateBody(createDepartmentSchema), createDepartment);
 
 router.get('/users', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN, USER_ROLES.HR_MANAGER), getUsers);
-router.post('/users', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN), createAdminUser);
+router.post('/users', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN), validateBody(adminCreateUserSchema), createAdminUser);
+router.patch('/users/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN), validateBody(adminUpdateUserSchema), updateAdminUser);
+router.patch('/users/:id/status', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN), validateBody(adminUpdateUserStatusSchema), updateUserStatus);
+router.post('/users/:id/reset-password', authorizeRoles(USER_ROLES.SUPER_ADMIN), validateBody(adminResetUserPasswordSchema), adminResetUserPassword);
 
 router.get('/roles', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN), getRolesMatrix);
 router.put('/roles/permissions', authorizeRoles(USER_ROLES.SUPER_ADMIN), validateBody(updateRolePermissionsSchema), updateRolePermissions);

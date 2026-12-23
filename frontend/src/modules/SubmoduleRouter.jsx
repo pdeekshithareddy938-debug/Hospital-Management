@@ -17,6 +17,8 @@ import {
   PatientPortalModule,
   ReportsExportsModule,
 } from './AdminAiReportsModule';
+import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import { UserManagementModule } from './UserManagementModule';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 
 export function SubmoduleRouter() {
@@ -25,13 +27,11 @@ export function SubmoduleRouter() {
   const { portal, submodule } = getSubmodule(portalId, submoduleSlug);
 
   if (!hasRoleAccess(user?.role, portal.allowedRoles)) {
-    return (
-      <Card title="Restricted Portal Access">
-        <p className="text-xs text-[#626A73]">
-          Your role ({user?.role}) is not authorized to open the {portal.name} portal.
-        </p>
-      </Card>
-    );
+    return <UnauthorizedPage />;
+  }
+
+  if (submodule.slug === 'user-management') {
+    return <UserManagementModule />;
   }
 
   switch (submodule.engine) {

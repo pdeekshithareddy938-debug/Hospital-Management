@@ -1,53 +1,78 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { erpService } from '../services/erpService';
-import { getStoredToken } from '../services/apiClient';
+import {
+  clearStoredToken,
+  getStoredToken,
+  hasCsrfSessionCookie,
+  onSessionExpired,
+  refreshAccessToken,
+  setStoredToken,
+} from '../services/apiClient';
 import { ROLE_META, USER_ROLES } from '../utilities/roles';
 
 const AuthContext = createContext(null);
-const TOKEN_KEY = 'm360_erp_token';
+const LEGACY_TOKEN_KEY = 'm360_erp_token';
 const PREVIEW_KEY = 'm360_erp_preview';
 
-function clearStorage() {
-  localStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(TOKEN_KEY);
+function clearSessionStorage() {
+  clearStoredToken();
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  sessionStorage.removeItem(LEGACY_TOKEN_KEY);
   sessionStorage.removeItem(PREVIEW_KEY);
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [permissions, setPermissions] = useState([]);
   const [sessionMode, setSessionMode] = useState(null); // 'api' | 'sample_preview' | null
   const [loading, setLoading] = useState(true);
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState('');
+
+  useEffect(() => {
+    return onSessionExpired((err) => {
+      clearSessionStorage();
+      setUser(null);
+      setPermissions([]);
+      setSessionMode(null);
+      setSessionExpiredMessage(err?.message || 'Your session has expired. Please sign in again.');
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
     async function hydrate() {
       const previewRaw = sessionStorage.getItem(PREVIEW_KEY);
-      const token = getStoredToken();
 
-      if (previewRaw && !token) {
+      if (previewRaw && !getStoredToken()) {
         try {
           const parsed = JSON.parse(previewRaw);
           if (parsed?.user && active) {
             setUser(parsed.user);
+            setPermissions([]);
             setSessionMode('sample_preview');
             setLoading(false);
             return;
           }
         } catch {
-          clearStorage();
+          clearSessionStorage();
         }
       }
 
-      if (token) {
+      if (hasCsrfSessionCookie()) {
         try {
-          const data = await erpService.me();
+          const data = await refreshAccessToken();
           if (active) {
             setUser(data.user);
+            setPermissions(data.permissions || []);
             setSessionMode('api');
           }
         } catch {
-          clearStorage();
+          clearSessionStorage();
         }
+      } else {
+        // Remove any legacy plain-storage token from pre-Phase 3 builds
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
+        sessionStorage.removeItem(LEGACY_TOKEN_KEY);
       }
 
       if (active) setLoading(false);
@@ -58,13 +83,24 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async ({ email, password, rememberMe = true }) => {
-    const data = await erpService.login({ email, password, rememberMe });
-    clearStorage();
-    (rememberMe ? localStorage : sessionStorage).setItem(TOKEN_KEY, data.accessToken);
+  const login = useCallback(async ({ identifier, email, password, rememberMe = true }) => {
+    const loginPayload = {
+      identifier: (identifier || email || '').trim(),
+      password,
+      rememberMe: Boolean(rememberMe),
+    };
+    const data = await erpService.login(loginPayload);
+    clearSessionStorage();
+    setStoredToken(data.accessToken);
+    setSessionExpiredMessage('');
     setUser(data.user);
+    setPermissions(data.permissions || []);
     setSessionMode('api');
     return data.user;
+  }, []);
+
+  const registerPatient = useCallback(async (payload) => {
+    return erpService.registerPatient(payload);
   }, []);
 
   const enterPreview = useCallback((role = USER_ROLES.SUPER_ADMIN) => {
@@ -72,35 +108,44 @@ export function AuthProvider({ children }) {
     const previewUser = {
       id: `demo-${role.toLowerCase()}`,
       email: `${role.toLowerCase()}@demo.micro360.local`,
+      username: `demo.${role.toLowerCase()}`,
       firstName: 'Demo',
       lastName: meta.label,
       role,
     };
-    clearStorage();
+    clearSessionStorage();
     sessionStorage.setItem(PREVIEW_KEY, JSON.stringify({ user: previewUser }));
+    setSessionExpiredMessage('');
     setUser(previewUser);
+    setPermissions([]);
     setSessionMode('sample_preview');
     return previewUser;
   }, []);
 
   const logout = useCallback(async () => {
     if (sessionMode === 'api') await erpService.logout();
-    clearStorage();
+    clearSessionStorage();
     setUser(null);
+    setPermissions([]);
     setSessionMode(null);
+    setSessionExpiredMessage('');
   }, [sessionMode]);
 
   const value = useMemo(
     () => ({
       user,
+      permissions,
       sessionMode,
       isAuthenticated: Boolean(user),
       loading,
+      sessionExpiredMessage,
+      clearSessionExpiredMessage: () => setSessionExpiredMessage(''),
       login,
+      registerPatient,
       enterPreview,
       logout,
     }),
-    [user, sessionMode, loading, login, enterPreview, logout]
+    [user, permissions, sessionMode, loading, sessionExpiredMessage, login, registerPatient, enterPreview, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

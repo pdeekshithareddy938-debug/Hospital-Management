@@ -8,8 +8,12 @@ export const erpService = {
     apiRequest('/public/feedback', { method: 'POST', body: JSON.stringify(data) }),
 
   login: (creds) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(creds) }).then((r) => r.data),
-  forgotPassword: (email) =>
-    apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  registerPatient: (data) =>
+    apiRequest('/auth/register-patient', { method: 'POST', body: JSON.stringify(data) }),
+  forgotPassword: (identifier) =>
+    apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ identifier }) }),
+  resetPassword: (data) =>
+    apiRequest('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
   changePassword: (data) =>
     apiRequest('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
   getMyActivity: () => apiRequest('/auth/activity').then((r) => r.data.logs),
@@ -74,8 +78,23 @@ export const erpService = {
   createBranch: (data) => apiRequest('/admin/branches', { method: 'POST', body: JSON.stringify(data) }),
   listDepartments: () => apiRequest('/admin/departments').then((r) => r.data.departments),
   createDepartment: (data) => apiRequest('/admin/departments', { method: 'POST', body: JSON.stringify(data) }),
-  listUsers: () => apiRequest('/admin/users').then((r) => r.data.users),
+  listUsers: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/admin/users${query ? `?${query}` : ''}`).then((r) => r.data.users);
+  },
   createUser: (data) => apiRequest('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
+  updateUser: (id, data) => apiRequest(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateUserStatus: (id, isActive) =>
+    apiRequest(`/admin/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+  adminResetUserPassword: (id, newPassword) =>
+    apiRequest(`/admin/users/${id}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    }),
   listRolesMatrix: () => apiRequest('/admin/roles').then((r) => r.data.roles),
   updateRolePermissions: (data) => apiRequest('/admin/roles/permissions', { method: 'PUT', body: JSON.stringify(data) }),
   listAuditLogs: () => apiRequest('/admin/audit-logs').then((r) => r.data.logs),

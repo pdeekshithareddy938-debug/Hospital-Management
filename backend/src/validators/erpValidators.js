@@ -24,6 +24,34 @@ export const updateRolePermissionsSchema = z.object({
   permissions: z.array(z.string().trim().min(1)).min(1),
 });
 
+export const adminCreateUserSchema = z.object({
+  email: z.string().trim().email('Valid email is required.'),
+  username: z.string().trim().min(3).max(40).optional().nullable(),
+  password: z.string().min(8, 'Password must be at least 8 characters.'),
+  firstName: z.string().trim().min(2),
+  lastName: z.string().trim().min(2),
+  phone: z.string().optional().nullable(),
+  role: z.enum(ALL_ROLES),
+  branchId: z.string().uuid().optional().nullable(),
+});
+
+export const adminUpdateUserSchema = z.object({
+  firstName: z.string().trim().min(2).optional(),
+  lastName: z.string().trim().min(2).optional(),
+  phone: z.string().optional().nullable(),
+  username: z.string().trim().min(3).max(40).optional().nullable(),
+  role: z.enum(ALL_ROLES).optional(),
+  branchId: z.string().uuid().optional().nullable(),
+});
+
+export const adminUpdateUserStatusSchema = z.object({
+  isActive: z.boolean(),
+});
+
+export const adminResetUserPasswordSchema = z.object({
+  newPassword: z.string().min(8, 'New password must be at least 8 characters.'),
+});
+
 export const createPatientSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required.'),
   lastName: z.string().trim().min(1, 'Last name is required.'),

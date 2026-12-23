@@ -99,6 +99,7 @@ async function main() {
   const devAccounts = [
     {
       email: (process.env.DEV_SUPER_ADMIN_EMAIL || 'superadmin@micro360.local').toLowerCase(),
+      username: 'superadmin',
       passwordHash: superHash,
       firstName: 'System',
       lastName: 'Administrator',
@@ -108,6 +109,7 @@ async function main() {
     },
     {
       email: 'hospitaladmin@micro360.local',
+      username: 'hospitaladmin',
       passwordHash: staffHash,
       firstName: 'Ananya',
       lastName: 'Deshmukh',
@@ -117,6 +119,7 @@ async function main() {
     },
     {
       email: 'branchadmin@micro360.local',
+      username: 'branchadmin',
       passwordHash: staffHash,
       firstName: 'Vikram',
       lastName: 'Nair',
@@ -126,6 +129,7 @@ async function main() {
     },
     {
       email: 'doctor@micro360.local',
+      username: 'dr.elena',
       passwordHash: staffHash,
       firstName: 'Elena',
       lastName: 'Vance',
@@ -144,6 +148,7 @@ async function main() {
     },
     {
       email: 'nurse@micro360.local',
+      username: 'nurse.priya',
       passwordHash: staffHash,
       firstName: 'Priya',
       lastName: 'Menon',
@@ -160,6 +165,7 @@ async function main() {
     },
     {
       email: 'receptionist@micro360.local',
+      username: 'reception.rohan',
       passwordHash: staffHash,
       firstName: 'Rohan',
       lastName: 'Kulkarni',
@@ -169,6 +175,7 @@ async function main() {
     },
     {
       email: 'lab@micro360.local',
+      username: 'lab.meera',
       passwordHash: staffHash,
       firstName: 'Meera',
       lastName: 'Iyer',
@@ -178,6 +185,7 @@ async function main() {
     },
     {
       email: 'radiologist@micro360.local',
+      username: 'radiology.arjun',
       passwordHash: staffHash,
       firstName: 'Arjun',
       lastName: 'Rao',
@@ -187,6 +195,7 @@ async function main() {
     },
     {
       email: 'pharmacist@micro360.local',
+      username: 'pharmacy.sneha',
       passwordHash: staffHash,
       firstName: 'Sneha',
       lastName: 'Kapoor',
@@ -196,6 +205,7 @@ async function main() {
     },
     {
       email: 'accountant@micro360.local',
+      username: 'accountant.sid',
       passwordHash: staffHash,
       firstName: 'Siddharth',
       lastName: 'Joshi',
@@ -204,7 +214,18 @@ async function main() {
       phone: '+91-90000-00010',
     },
     {
+      email: 'billing@micro360.local',
+      username: 'billing.kavya',
+      passwordHash: staffHash,
+      firstName: 'Kavya',
+      lastName: 'Sharma',
+      role: 'BILLING_STAFF',
+      branchId: mainBranch.id,
+      phone: '+91-90000-00012',
+    },
+    {
       email: 'patient@micro360.local',
+      username: 'patient.sample',
       passwordHash: staffHash,
       firstName: 'Sample',
       lastName: 'Patient',
@@ -220,6 +241,7 @@ async function main() {
     const user = await prisma.user.upsert({
       where: { email: userData.email },
       update: {
+        username: userData.username,
         passwordHash: userData.passwordHash,
         role: userData.role,
         branchId: userData.branchId,
@@ -492,6 +514,7 @@ async function main() {
     { code: 'RADIOLOGIST', name: 'Radiologist', portalKey: 'DOCTOR' },
     { code: 'PHARMACIST', name: 'Pharmacist', portalKey: 'FINANCE' },
     { code: 'ACCOUNTANT', name: 'Accountant', portalKey: 'FINANCE' },
+    { code: 'BILLING_STAFF', name: 'Billing Staff', portalKey: 'BILLING' },
     { code: 'HR_MANAGER', name: 'HR Manager', portalKey: 'SUPER_ADMIN' },
     { code: 'INVENTORY_MANAGER', name: 'Inventory Manager', portalKey: 'SUPER_ADMIN' },
     { code: 'INSURANCE_MANAGER', name: 'Insurance Manager', portalKey: 'FINANCE' },
