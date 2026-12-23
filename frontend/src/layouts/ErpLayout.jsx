@@ -35,6 +35,7 @@ import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import { erpService } from '../services/erpService';
 import { Badge, Button, Input, Modal } from '../components/ui';
+import { PortalSwitcher } from '../components/PortalSwitcher';
 import { formatDateTime } from '../utilities/formatters';
 
 const RECENTS_KEY = 'm360_recent_pages';
@@ -443,6 +444,10 @@ export function ErpLayout() {
 
             {/* Right Controls */}
             <div className="flex items-center gap-2">
+              <div className="shrink-0">
+                <PortalSwitcher variant="compact" currentPortalKey={rolePortal?.key || null} />
+              </div>
+
               {sessionMode === 'sample_preview' ? (
                 <div className="hidden md:flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 dark:border-amber-800 dark:bg-amber-950/40">
                   <Badge tone="amber">DEMO MODE</Badge>

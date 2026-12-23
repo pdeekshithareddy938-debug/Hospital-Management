@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { Button, Input, Modal } from './ui';
+import { PortalSwitcher } from './PortalSwitcher';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../context/ToastContext';
 import { erpService } from '../services/erpService';
@@ -258,6 +259,10 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
           <p className="mt-1 max-w-sm text-xs text-[#626A73] dark:text-slate-400">
             {portal.description}
           </p>
+        </div>
+
+        <div className="mb-4">
+          <PortalSwitcher variant="card" currentPortalKey={portal.key} />
         </div>
 
         <div className="rounded-2xl border border-[#E8EAED] bg-white p-6 shadow-elevated sm:p-8 dark:border-slate-800 dark:bg-[#0F1E33]">

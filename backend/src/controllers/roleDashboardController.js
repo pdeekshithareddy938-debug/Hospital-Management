@@ -193,6 +193,9 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       followUps,
       emergencyAlerts,
       criticalLabs,
+      recentPrescriptions,
+      recentLabReports,
+      recentMedicalHistory,
     ] = await Promise.all([
       prisma.appointment.findMany({
         where: { branch: { hospitalId }, ...doctorFilter, scheduledAt: { gte: todayStart } },
@@ -223,6 +226,24 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
         orderBy: { orderedAt: 'desc' },
         take: 6,
       }),
+      prisma.prescription.findMany({
+        where: { patient: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, items: true },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+      prisma.labOrder.findMany({
+        where: { branch: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { orderedAt: 'desc' },
+        take: 8,
+      }),
+      prisma.medicalRecord.findMany({
+        where: { patient: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { recordedAt: 'desc' },
+        take: 8,
+      }),
     ]);
 
     const assignedPatientIds = new Set(todaysAppointmentsList.map((a) => a.patientId));
@@ -243,6 +264,9 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
         },
         appointments: todaysAppointmentsList,
         followUps,
+        prescriptions: recentPrescriptions,
+        labReports: recentLabReports,
+        medicalHistory: recentMedicalHistory,
         alerts: [
           ...emergencyAlerts.map((e) => ({ id: e.id, type: 'EMERGENCY', title: `${e.triageLevel}: ${e.chiefComplaint}`, patient: e.patient ? `${e.patient.firstName} ${e.patient.lastName}` : e.walkInName || 'Walk-in', at: e.arrivedAt })),
           ...criticalLabs.map((l) => ({ id: l.id, type: 'CRITICAL_LAB', title: `Critical ${l.testName} (${l.resultValue || 'Pending'})`, patient: l.patient ? `${l.patient.firstName} ${l.patient.lastName}` : '-', at: l.orderedAt })),
@@ -253,7 +277,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   }
 
   if (portalKey === 'NURSE') {
-    const [nurseProfile, activeAdmissions, wards, pendingPrescriptions, recentMeds, emergencyAlerts, icuAlerts, nursingRecords] = await Promise.all([
+    const [nurseProfile, activeAdmissions, wards, pendingPrescriptions, recentMeds, emergencyAlerts, icuAlerts, nursingRecords, recentVitals, doctorInstructions] = await Promise.all([
       prisma.staffProfile.findUnique({ where: { userId: req.user.id }, include: { department: true } }),
       prisma.ipdAdmission.findMany({
         where: { branch: { hospitalId }, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } },
@@ -279,6 +303,21 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       prisma.icuObservation.findMany({ where: { admission: { branch: { hospitalId } }, alertFlag: true }, take: 8 }),
       prisma.departmentRecord.findMany({
         where: { branch: { hospitalId }, moduleSlug: { in: ['nursing-management', 'vital-signs'] }, status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+      prisma.vitalSigns.findMany({
+        where: { patient: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { recordedAt: 'desc' },
+        take: 8,
+      }),
+      prisma.treatmentPlan.findMany({
+        where: { patient: { hospitalId }, status: 'ACTIVE' },
+        include: {
+          patient: { select: { mrn: true, firstName: true, lastName: true } },
+          doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+        },
         orderBy: { createdAt: 'desc' },
         take: 8,
       }),
@@ -314,6 +353,8 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
         })),
         recentMedications: recentMeds,
         nursingRecords,
+        vitalSigns: recentVitals,
+        doctorInstructions,
         notifications,
       },
     });
@@ -462,7 +503,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
     });
   }
 
-  const [appointments, prescriptions, labReports, invoices, followUps] = await Promise.all([
+  const [appointments, prescriptions, labReports, invoices, followUps, medicalRecords] = await Promise.all([
     prisma.appointment.findMany({
       where: { patientId: patient.id },
       include: { doctor: { include: { user: { select: { firstName: true, lastName: true } } } }, department: { select: { name: true } } },
@@ -488,6 +529,11 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
     prisma.opdVisit.findMany({
       where: { patientId: patient.id, followUpDate: { gte: todayStart } },
       orderBy: { followUpDate: 'asc' },
+      take: 10,
+    }),
+    prisma.medicalRecord.findMany({
+      where: { patientId: patient.id },
+      orderBy: { recordedAt: 'desc' },
       take: 10,
     }),
   ]);
@@ -516,6 +562,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       labReports,
       invoices,
       followUps,
+      medicalRecords,
       notifications,
     },
   });

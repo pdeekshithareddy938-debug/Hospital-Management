@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { Modal } from '../components/ui';
+import { PortalSwitcher } from '../components/PortalSwitcher';
 
 const PUBLIC_NAV = [
   { label: 'Home', path: '/' },
@@ -48,7 +49,10 @@ export function PublicLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
 
-  const filteredLinks = [...PUBLIC_NAV, ...QUICK_PAGES].filter((item) =>
+  const allUniqueLinks = [...PUBLIC_NAV, ...QUICK_PAGES].filter(
+    (item, idx, arr) => arr.findIndex((x) => x.path === item.path) === idx
+  );
+  const filteredLinks = allUniqueLinks.filter((item) =>
     item.label.toLowerCase().includes(searchText.trim().toLowerCase())
   );
 
@@ -98,17 +102,17 @@ export function PublicLayout() {
 
       {/* Sticky 72px Header */}
       <header className="sticky top-0 z-[1100] h-[72px] border-b border-[#E8EAED] bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-[#0B1320]/95">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB]">
+          <Link to="/" className="flex items-center gap-2 shrink-0">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB]">
               <Cross className="h-5 w-5 stroke-[2.5]" />
             </div>
             <div>
-              <p className="text-base font-bold tracking-tight text-[#171717] dark:text-white leading-none">
+              <p className="text-sm sm:text-base font-bold tracking-tight text-[#171717] dark:text-white leading-none">
                 MICRO360
               </p>
-              <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wider text-[#0F766E] dark:text-emerald-400">
+              <p className="hidden sm:block mt-0.5 text-[10px] font-medium uppercase tracking-wider text-[#0F766E] dark:text-emerald-400">
                 360° Hospital ERP
               </p>
             </div>
@@ -134,7 +138,7 @@ export function PublicLayout() {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
@@ -154,16 +158,13 @@ export function PublicLayout() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            <Link
-              to="/login"
-              className="hidden sm:inline-flex h-9 items-center rounded-lg border border-[#E8EAED] bg-white px-3.5 text-[13px] font-medium text-[#171717] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-[#0F1E33] dark:text-white dark:hover:bg-slate-800"
-            >
-              Portal Login
-            </Link>
+            <div className="hidden sm:block">
+              <PortalSwitcher variant="compact" align="right" />
+            </div>
 
             <Link
               to="/appointments/book"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 text-[13px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors"
+              className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 sm:px-3.5 text-xs sm:text-[13px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
             >
               <span>Book Visit</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -184,7 +185,7 @@ export function PublicLayout() {
         {mobileMenu && (
           <div className="border-b border-[#E8EAED] bg-white px-4 py-4 lg:hidden dark:border-slate-800 dark:bg-[#0B1320]">
             <div className="grid grid-cols-2 gap-2">
-              {[...PUBLIC_NAV, ...QUICK_PAGES].map((item) => (
+              {allUniqueLinks.map((item) => (
                 <Link
                   key={item.path}
                   to={item.path}
@@ -196,13 +197,7 @@ export function PublicLayout() {
               ))}
             </div>
             <div className="mt-3 pt-3 border-t border-[#E8EAED] dark:border-slate-800">
-              <Link
-                to="/login"
-                onClick={() => setMobileMenu(false)}
-                className="flex w-full items-center justify-center rounded-lg border border-[#E8EAED] py-2 text-xs font-semibold dark:border-slate-700"
-              >
-                Portal Login (22 Roles & Patient Portal)
-              </Link>
+              <PortalSwitcher variant="card" onSelectPortal={() => setMobileMenu(false)} />
             </div>
           </div>
         )}
