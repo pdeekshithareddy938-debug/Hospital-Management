@@ -83,11 +83,12 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async ({ identifier, email, password, rememberMe = true }) => {
+  const login = useCallback(async ({ identifier, email, password, rememberMe = true, portalKey }) => {
     const loginPayload = {
       identifier: (identifier || email || '').trim(),
       password,
       rememberMe: Boolean(rememberMe),
+      ...(portalKey ? { portalKey } : {}),
     };
     const data = await erpService.login(loginPayload);
     clearSessionStorage();

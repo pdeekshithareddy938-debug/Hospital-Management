@@ -18,6 +18,7 @@ import {
   listAmbulanceFleet,
   listOperationTheatres,
 } from '../controllers/operationsController.js';
+import { getRoleDashboard } from '../controllers/roleDashboardController.js';
 
 const router = Router();
 router.use(authenticate);
@@ -33,6 +34,7 @@ router.get('/blood-bank/units', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLE
 router.get('/ambulance/fleet', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), listAmbulanceFleet);
 router.get('/operation-theatre/schedule', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.OT_MANAGER, USER_ROLES.DOCTOR, USER_ROLES.NURSE), listOperationTheatres);
 
+router.get('/portals/role-dashboard/:portalKey', getRoleDashboard);
 router.get('/portals/:portalId/summary', getPortalSummary);
 router.get('/notifications', listNotifications);
 router.patch('/notifications/:id/read', markNotificationRead);

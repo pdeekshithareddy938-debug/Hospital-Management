@@ -27,7 +27,8 @@ import {
   getPortalById,
   getSubmodule,
 } from '../utilities/portalRegistry';
-import { ROLE_META, USER_ROLES, hasRoleAccess } from '../utilities/roles';
+import { getPortalConfigFromPath } from '../utilities/rolePortals';
+import { ROLE_META, USER_ROLES, getPortalLoginPath, hasRoleAccess } from '../utilities/roles';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
@@ -71,6 +72,12 @@ export function ErpLayout() {
   const [activityModal, setActivityModal] = useState(false);
   const [activityLogs, setActivityLogs] = useState([]);
 
+  const rolePortal = useMemo(() => getPortalConfigFromPath(location.pathname), [location.pathname]);
+  const activeRoleNavItem = useMemo(
+    () => rolePortal?.navItems?.find((n) => location.pathname === n.path) || rolePortal?.navItems?.[0] || null,
+    [rolePortal, location.pathname]
+  );
+
   const visiblePortals = useMemo(
     () => MAIN_PORTALS.filter((p) => hasRoleAccess(user?.role, p.allowedRoles)),
     [user?.role]
@@ -96,27 +103,39 @@ export function ErpLayout() {
 
   // Track Recently Visited Pages
   useEffect(() => {
-    if (!portalId || !activeSubmodule) return;
-    const entry = {
-      path: location.pathname,
-      name: activeSubmodule.name,
-      portalName: activePortal.shortName,
-    };
+    if (!portalId && !rolePortal) return;
+    const entry = rolePortal && activeRoleNavItem
+      ? {
+          path: location.pathname,
+          name: activeRoleNavItem.label,
+          portalName: rolePortal.shortName,
+        }
+      : {
+          path: location.pathname,
+          name: activeSubmodule.name,
+          portalName: activePortal.shortName,
+        };
     setRecents((prev) => {
       const next = [entry, ...prev.filter((r) => r.path !== entry.path)].slice(0, 8);
       localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
       return next;
     });
-  }, [location.pathname, portalId, activeSubmodule?.slug]);
+  }, [location.pathname, portalId, rolePortal, activeRoleNavItem, activeSubmodule?.slug]);
 
   const isFavorited = favorites.some((f) => f.path === location.pathname);
 
   const toggleFavorite = () => {
-    const entry = {
-      path: location.pathname,
-      name: activeSubmodule?.name || 'Dashboard',
-      portalName: activePortal?.shortName || 'Portal',
-    };
+    const entry = rolePortal && activeRoleNavItem
+      ? {
+          path: location.pathname,
+          name: activeRoleNavItem.label,
+          portalName: rolePortal.shortName,
+        }
+      : {
+          path: location.pathname,
+          name: activeSubmodule?.name || 'Dashboard',
+          portalName: activePortal?.shortName || 'Portal',
+        };
     setFavorites((prev) => {
       const exists = prev.some((f) => f.path === entry.path);
       const next = exists ? prev.filter((f) => f.path !== entry.path) : [entry, ...prev].slice(0, 10);
@@ -128,6 +147,18 @@ export function ErpLayout() {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
+    if (rolePortal) {
+      return rolePortal.navItems
+        .filter((item) => item.label.toLowerCase().includes(q) || item.slug.toLowerCase().includes(q))
+        .map((item) => ({
+          portalId: rolePortal.key,
+          portalName: rolePortal.name,
+          slug: item.slug,
+          name: item.label,
+          path: item.path,
+        }))
+        .slice(0, 8);
+    }
     return getAllSearchableSubmodules(user?.role)
       .filter(
         (item) =>
@@ -136,7 +167,7 @@ export function ErpLayout() {
           item.description.toLowerCase().includes(q)
       )
       .slice(0, 8);
-  }, [searchQuery, user?.role]);
+  }, [searchQuery, user?.role, rolePortal]);
 
   const roleMeta = ROLE_META[user?.role] || { label: user?.role || 'User', tone: 'neutral' };
 
@@ -188,23 +219,31 @@ export function ErpLayout() {
   };
 
   const handleLogout = async () => {
+    const loginDest = rolePortal?.loginPath || getPortalLoginPath(user?.role);
     await logout();
-    navigate('/login');
+    navigate(loginDest);
   };
 
   const renderSidebarContent = (isMobile = false) => (
     <div className="flex h-full flex-col border-r border-[#E8EAED] bg-white dark:border-slate-800 dark:bg-[#0F1E33]">
       {/* Brand Header */}
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E8EAED] px-4 dark:border-slate-800">
-        <Link to={`/erp/portal/${visiblePortals[0]?.id || 'administration'}/${visiblePortals[0]?.submodules[0]?.slug || 'hospital-dashboard'}`} className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">
+        <Link
+          to={
+            rolePortal
+              ? rolePortal.dashboardPath
+              : `/erp/portal/${visiblePortals[0]?.id || 'administration'}/${visiblePortals[0]?.submodules[0]?.slug || 'hospital-dashboard'}`
+          }
+          className="flex items-center gap-2.5 overflow-hidden"
+        >
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white ${rolePortal?.accentBg || 'bg-[#2563EB]'}`}>
             <Cross className="h-5 w-5 stroke-[2.5]" />
           </div>
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
               <p className="text-sm font-bold leading-none text-[#171717] dark:text-white">MICRO360</p>
               <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-emerald-400">
-                8-Portal Unified ERP
+                {rolePortal ? rolePortal.name : '8-Portal Unified ERP'}
               </p>
             </div>
           )}
@@ -222,8 +261,40 @@ export function ErpLayout() {
         )}
       </div>
 
-      {/* ONLY 8 Main Portals (Expandable Accordion) */}
-      <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-4" aria-label="8 Main Portals">
+      {/* Role-Specific Dedicated Navigation vs 8-Portal Unified Sidebar */}
+      {rolePortal ? (
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label={`${rolePortal.name} navigation`}>
+          {(!collapsed || isMobile) && (
+            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8898AA]">
+              {rolePortal.shortName} Navigation
+            </p>
+          )}
+          {rolePortal.navItems.map((item) => {
+            const NavIcon = item.icon;
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                onClick={() => isMobile && setMobileOpen(false)}
+                title={collapsed && !isMobile ? item.label : undefined}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    collapsed && !isMobile ? 'justify-center px-2' : ''
+                  } ${
+                    isActive
+                      ? 'bg-[#183B56] text-white shadow-subtle dark:bg-[#2563EB]'
+                      : 'text-[#172B3A] hover:bg-[#F7F8FA] dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`
+                }
+              >
+                <NavIcon className="h-4 w-4 shrink-0" />
+                {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+              </NavLink>
+            );
+          })}
+        </nav>
+      ) : (
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-4" aria-label="8 Main Portals">
         {(!collapsed || isMobile) && (
           <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8898AA]">
             Main Portals ({visiblePortals.length})
@@ -287,7 +358,8 @@ export function ErpLayout() {
             </div>
           );
         })}
-      </nav>
+        </nav>
+      )}
 
       {(!collapsed || isMobile) && (
         <div className="border-t border-[#E8EAED] p-3 text-[11px] dark:border-slate-800">
@@ -567,11 +639,13 @@ export function ErpLayout() {
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[#626A73] dark:text-slate-400">
               <span className="font-semibold text-[#171717] dark:text-white">MICRO360</span>
               <span>/</span>
-              <span>{activePortal?.name}</span>
-              {activeSubmodule && (
+              <span>{rolePortal ? rolePortal.name : activePortal?.name}</span>
+              {(rolePortal ? activeRoleNavItem : activeSubmodule) && (
                 <>
                   <span>/</span>
-                  <span className="font-semibold text-[#2563EB] dark:text-blue-400">{activeSubmodule.name}</span>
+                  <span className="font-semibold text-[#2563EB] dark:text-blue-400">
+                    {rolePortal ? activeRoleNavItem?.label : activeSubmodule?.name}
+                  </span>
                 </>
               )}
             </nav>

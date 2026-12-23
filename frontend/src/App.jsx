@@ -10,10 +10,16 @@ import { HomePage } from './pages/public/HomePage';
 import { PublicSectionPage } from './pages/public/PublicSectionPage';
 import { LoginPage } from './pages/LoginPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
+import { SuperAdminLoginPage } from './pages/portals/SuperAdminLoginPage';
+import { DoctorLoginPage } from './pages/portals/DoctorLoginPage';
+import { NurseLoginPage } from './pages/portals/NurseLoginPage';
+import { ReceptionLoginPage } from './pages/portals/ReceptionLoginPage';
+import { BillingLoginPage } from './pages/portals/BillingLoginPage';
+import { PatientLoginPage } from './pages/portals/PatientLoginPage';
 import { SubmoduleRouter } from './modules/SubmoduleRouter';
-import { PortalDashboardView } from './modules/PortalDashboardView';
-import { getPortalById } from './utilities/portalRegistry';
-import { USER_ROLES, getDefaultPortalPath } from './utilities/roles';
+import { RoleDashboardView } from './modules/RoleDashboardView';
+import { ROLE_PORTAL_LIST } from './utilities/rolePortals';
+import { getDefaultPortalPath } from './utilities/roles';
 
 const PUBLIC_SUB_ROUTES = [
   '/about',
@@ -36,6 +42,15 @@ const PUBLIC_SUB_ROUTES = [
   '/contact',
 ];
 
+const PORTAL_LOGIN_COMPONENTS = {
+  SUPER_ADMIN: <SuperAdminLoginPage />,
+  DOCTOR: <DoctorLoginPage />,
+  NURSE: <NurseLoginPage />,
+  RECEPTION: <ReceptionLoginPage />,
+  BILLING: <BillingLoginPage />,
+  PATIENT: <PatientLoginPage />,
+};
+
 function DefaultRoleRedirect() {
   const { user } = useAuth();
   return <Navigate to={getDefaultPortalPath(user?.role)} replace />;
@@ -57,48 +72,51 @@ export default function App() {
                   ))}
                 </Route>
 
-                {/* Single Centralized Login & Unauthorized Access */}
+                {/* Central Portal Hub & 6 Separate Role Login Pages */}
                 <Route path="/login" element={<LoginPage />} />
+                {ROLE_PORTAL_LIST.map((portal) => (
+                  <Route
+                    key={portal.loginPath}
+                    path={portal.loginPath}
+                    element={PORTAL_LOGIN_COMPONENTS[portal.key]}
+                  />
+                ))}
                 <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-                {/* 6 Core Role-Based Protected Portals */}
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/super-admin/dashboard" element={<PortalDashboardView portal={getPortalById('administration')} />} />
+                {/* 6 Dedicated Role Portals with Protected Routes, Dashboards & Modules */}
+                {ROLE_PORTAL_LIST.map((portal) => (
+                  <Route
+                    key={portal.key}
+                    element={<ProtectedRoute allowedRoles={portal.routeAllowedRoles} />}
+                  >
+                    <Route element={<ErpLayout />}>
+                      <Route
+                        path={portal.dashboardPath}
+                        element={<RoleDashboardView portalKey={portal.key} />}
+                      />
+                      <Route
+                        path={`/${portal.slug}`}
+                        element={<Navigate to={portal.dashboardPath} replace />}
+                      />
+                      {portal.navItems
+                        .filter((item) => item.portalId && item.submoduleSlug)
+                        .map((item) => (
+                          <Route
+                            key={item.path}
+                            path={item.path}
+                            element={
+                              <SubmoduleRouter
+                                portalIdOverride={item.portalId}
+                                submoduleSlugOverride={item.submoduleSlug}
+                              />
+                            }
+                          />
+                        ))}
+                    </Route>
                   </Route>
-                </Route>
+                ))}
 
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.DOCTOR]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/doctor/dashboard" element={<PortalDashboardView portal={getPortalById('patient-doctor-services')} />} />
-                  </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.NURSE]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/nurse/dashboard" element={<PortalDashboardView portal={getPortalById('patient-care')} />} />
-                  </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.RECEPTIONIST]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/reception/dashboard" element={<PortalDashboardView portal={getPortalById('patient-care')} />} />
-                  </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.BILLING_STAFF, USER_ROLES.ACCOUNTANT, USER_ROLES.INSURANCE_MANAGER]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/billing/dashboard" element={<PortalDashboardView portal={getPortalById('finance-insurance')} />} />
-                  </Route>
-                </Route>
-
-                <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.PATIENT, USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT]} />}>
-                  <Route element={<ErpLayout />}>
-                    <Route path="/patient/dashboard" element={<PortalDashboardView portal={getPortalById('patient-doctor-services')} />} />
-                  </Route>
-                </Route>
-
-                {/* Unified 8-Portal Enterprise ERP */}
+                {/* Unified 8-Portal Enterprise ERP (Preserved) */}
                 <Route element={<ProtectedRoute />}>
                   <Route path="/erp" element={<ErpLayout />}>
                     <Route index element={<DefaultRoleRedirect />} />

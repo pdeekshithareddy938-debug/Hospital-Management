@@ -1,0 +1,540 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Bell, RefreshCw, Search } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { erpService } from '../services/erpService';
+import { useAuth } from '../hooks/useAuth';
+import { Badge, Button, Card } from '../components/ui';
+import { ROLE_PORTALS } from '../utilities/rolePortals';
+import { formatCurrency, formatDateTime } from '../utilities/formatters';
+
+const DEMO_ROLE_DATA = {
+  SUPER_ADMIN: {
+    metrics: { totalPatients: 148, totalDoctors: 24, totalNurses: 42, totalStaff: 112, appointments: 36, admissions: 19, availableBeds: 13, occupiedBeds: 27, revenue: 485000, expenses: 192000 },
+    departmentPerformance: [
+      { id: 'd1', code: 'CARD', name: 'Cardiology', category: 'CLINICAL', staffCount: 14, appointmentCount: 12, wardCount: 2 },
+      { id: 'd2', code: 'EMER', name: 'Emergency & Trauma', category: 'CRITICAL', staffCount: 18, appointmentCount: 9, wardCount: 1 },
+    ],
+    hospitalActivity: [],
+    notifications: [],
+  },
+  DOCTOR: {
+    metrics: { todaysAppointments: 8, assignedPatients: 14, pendingConsultations: 5, completedConsultations: 3, pendingLabReports: 4, followUpAppointments: 2, patientAlerts: 1 },
+    appointments: [],
+    followUps: [],
+    alerts: [],
+    notifications: [],
+  },
+  NURSE: {
+    metrics: { assignedPatients: 6, assignedWards: 3, pendingMedicationTasks: 4, patientVitalAlerts: 1, nursingTasks: 3, shiftInfo: 'DAY' },
+    shiftDetails: { employeeCode: 'NUR-2001', designation: 'Critical Care Nursing Lead', department: 'ICU & Trauma', shiftPattern: 'DAY' },
+    admissions: [],
+    wards: [],
+    recentMedications: [],
+    notifications: [],
+  },
+  RECEPTION: {
+    metrics: { todaysRegistrations: 11, todaysAppointments: 24, waitingPatients: 7, activeTokens: 9, availableDoctors: 12, admissionRequests: 3, availableBeds: 13, occupiedBeds: 27 },
+    tokenQueue: [],
+    doctors: [],
+    admissions: [],
+    notifications: [],
+  },
+  BILLING: {
+    metrics: { todaysRevenue: 84200, pendingBills: 5, completedPayments: 18, completedPaymentsAmount: 312000, outstandingPayments: 64500, insuranceClaims: 3, refundRequests: 1 },
+    recentInvoices: [],
+    recentPayments: [],
+    claims: [],
+    refunds: [],
+    notifications: [],
+  },
+  PATIENT: {
+    metrics: { upcomingAppointments: 1, appointmentHistory: 4, currentTokenStatus: '#14 (CHECKED_IN)', prescriptions: 2, laboratoryReports: 3, pendingBills: 1200, followUpReminders: 1 },
+    appointments: [],
+    prescriptions: [],
+    labReports: [],
+    invoices: [],
+    followUps: [],
+    notifications: [],
+  },
+};
+
+export function RoleDashboardView({ portalKey }) {
+  const { sessionMode } = useAuth();
+  const portal = ROLE_PORTALS[portalKey] || ROLE_PORTALS.SUPER_ADMIN;
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [tableFilter, setTableFilter] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    if (sessionMode !== 'api') {
+      setData(DEMO_ROLE_DATA[portalKey] || DEMO_ROLE_DATA.SUPER_ADMIN);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const res = await erpService.getRoleDashboard(portalKey);
+      setData(res);
+    } catch (err) {
+      setError(err.message || 'Unable to load portal metrics.');
+    } finally {
+      setLoading(false);
+    }
+  }, [portalKey, sessionMode]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const m = data?.metrics || {};
+  const q = tableFilter.trim().toLowerCase();
+
+  const kpiCards = {
+    SUPER_ADMIN: [
+      { label: 'Total Patients', value: m.totalPatients ?? 0 },
+      { label: 'Total Doctors', value: m.totalDoctors ?? 0 },
+      { label: 'Total Nurses', value: m.totalNurses ?? 0 },
+      { label: 'Total Staff', value: m.totalStaff ?? 0 },
+      { label: 'Appointments', value: m.appointments ?? 0 },
+      { label: 'Active Admissions', value: m.admissions ?? 0 },
+      { label: 'Available Beds', value: m.availableBeds ?? 0 },
+      { label: 'Revenue Collected', value: formatCurrency(m.revenue || 0) },
+      { label: 'Expenses Recorded', value: formatCurrency(m.expenses || 0) },
+    ],
+    DOCTOR: [
+      { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },
+      { label: 'Assigned Patients', value: m.assignedPatients ?? 0 },
+      { label: 'Pending Consultations', value: m.pendingConsultations ?? 0 },
+      { label: 'Completed Consultations', value: m.completedConsultations ?? 0 },
+      { label: 'Pending Lab Reports', value: m.pendingLabReports ?? 0 },
+      { label: 'Follow-up Appointments', value: m.followUpAppointments ?? 0 },
+      { label: 'Patient Alerts', value: m.patientAlerts ?? 0 },
+    ],
+    NURSE: [
+      { label: 'Assigned Patients', value: m.assignedPatients ?? 0 },
+      { label: 'Assigned Wards', value: m.assignedWards ?? 0 },
+      { label: 'Pending Medication Tasks', value: m.pendingMedicationTasks ?? 0 },
+      { label: 'Patient Vital Alerts', value: m.patientVitalAlerts ?? 0 },
+      { label: 'Nursing Tasks', value: m.nursingTasks ?? 0 },
+      { label: 'Active Shift', value: m.shiftInfo || 'DAY' },
+    ],
+    RECEPTION: [
+      { label: "Today's Registrations", value: m.todaysRegistrations ?? 0 },
+      { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },
+      { label: 'Waiting Patients', value: m.waitingPatients ?? 0 },
+      { label: 'Active Tokens', value: m.activeTokens ?? 0 },
+      { label: 'Available Doctors', value: m.availableDoctors ?? 0 },
+      { label: 'Active Admissions', value: m.admissionRequests ?? 0 },
+      { label: 'Available Beds', value: m.availableBeds ?? 0 },
+    ],
+    BILLING: [
+      { label: "Today's Revenue", value: formatCurrency(m.todaysRevenue || 0) },
+      { label: 'Pending Bills', value: m.pendingBills ?? 0 },
+      { label: 'Completed Payments', value: m.completedPayments ?? 0 },
+      { label: 'Outstanding Payments', value: formatCurrency(m.outstandingPayments || 0) },
+      { label: 'Insurance Claims (Active)', value: m.insuranceClaims ?? 0 },
+      { label: 'Refund Requests', value: m.refundRequests ?? 0 },
+    ],
+    PATIENT: [
+      { label: 'Upcoming Appointments', value: m.upcomingAppointments ?? 0 },
+      { label: 'Appointment History', value: m.appointmentHistory ?? 0 },
+      { label: 'Current Token Status', value: m.currentTokenStatus || 'No Active Token' },
+      { label: 'Prescriptions', value: m.prescriptions ?? 0 },
+      { label: 'Laboratory Reports', value: m.laboratoryReports ?? 0 },
+      { label: 'Pending Bills', value: formatCurrency(m.pendingBills || 0) },
+      { label: 'Follow-up Reminders', value: m.followUpReminders ?? 0 },
+    ],
+  }[portalKey] || [];
+
+  const chartData = (() => {
+    if (portalKey === 'SUPER_ADMIN') {
+      return (data?.departmentPerformance || []).map((d) => ({
+        name: d.code,
+        Primary: d.staffCount,
+        Secondary: d.appointmentCount,
+      }));
+    }
+    if (portalKey === 'BILLING') {
+      return [
+        { name: 'Today Rev', Primary: Math.round(m.todaysRevenue || 0) },
+        { name: 'Collections', Primary: Math.round(m.completedPaymentsAmount || 0) },
+        { name: 'Outstanding', Primary: Math.round(m.outstandingPayments || 0) },
+      ];
+    }
+    if (portalKey === 'NURSE') {
+      return (data?.wards || []).map((w) => ({
+        name: w.name.slice(0, 12),
+        Primary: w.occupiedBeds,
+        Secondary: w.availableBeds,
+      }));
+    }
+    return kpiCards
+      .filter((c) => typeof c.value === 'number')
+      .slice(0, 5)
+      .map((c) => ({ name: c.label.split(' ').slice(0, 2).join(' '), Primary: c.value }));
+  })();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">{portal.name} Dashboard</h1>
+            <Badge tone={sessionMode === 'api' ? 'teal' : 'amber'}>
+              {sessionMode === 'api' ? 'Live PostgreSQL Data' : 'DEMO MODE (Sample Data)'}
+            </Badge>
+          </div>
+          <p className="mt-1 text-xs text-[#626A73] dark:text-slate-400">{portal.description}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={tableFilter}
+              onChange={(e) => setTableFilter(e.target.value)}
+              placeholder="Filter dashboard rows..."
+              className="h-8 rounded-lg border border-[#E8EAED] bg-white pl-8 pr-3 text-xs dark:border-slate-700 dark:bg-[#0F1E33]"
+            />
+          </div>
+          <Button variant="outline" size="sm" icon={RefreshCw} loading={loading} onClick={loadDashboard}>
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Role KPI Cards */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {loading
+          ? Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="h-24 animate-pulse rounded-xl border border-[#E8EAED] bg-white p-4 dark:border-slate-800 dark:bg-[#0F1E33]" />
+            ))
+          : kpiCards.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-[#E8EAED] bg-white p-4 shadow-subtle dark:border-slate-800 dark:bg-[#0F1E33]"
+              >
+                <p className="text-[11px] font-medium text-[#626A73] dark:text-slate-400">{item.label}</p>
+                <p className="mt-2 text-2xl font-bold tabular-nums text-[#171717] dark:text-white">{item.value}</p>
+              </div>
+            ))}
+      </section>
+
+      {/* Role-Specific Visuals & Operational Lists */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card title="Operational Metrics Chart" className="lg:col-span-6">
+          {chartData.length === 0 ? (
+            <p className="py-12 text-center text-xs text-[#626A73]">No chart series available yet.</p>
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E8EAED" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                  <Tooltip />
+                  <Bar dataKey="Primary" fill="#2563EB" radius={[6, 6, 0, 0]} />
+                  {chartData.some((d) => d.Secondary !== undefined) && (
+                    <Bar dataKey="Secondary" fill="#0F766E" radius={[6, 6, 0, 0]} />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card title="Portal Notifications & Alerts" className="lg:col-span-6">
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {(data?.notifications || []).length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center text-xs text-[#626A73]">
+                <Bell className="mb-2 h-5 w-5 text-slate-400" />
+                No unread notifications for this portal.
+              </div>
+            ) : (
+              data.notifications.map((n) => (
+                <div key={n.id} className="rounded-lg border border-[#E8EAED] p-3 text-xs dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{n.title}</span>
+                    <Badge tone={n.isRead ? 'neutral' : 'brand'}>{n.category || 'ALERT'}</Badge>
+                  </div>
+                  <p className="mt-1 text-[#626A73] dark:text-slate-400">{n.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* Role-Tailored Data Panels */}
+      {portalKey === 'SUPER_ADMIN' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="Department Performance" className="lg:col-span-6">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E8EAED] text-[11px] uppercase text-[#626A73] dark:border-slate-800">
+                    <th className="py-2 pr-3">Department</th>
+                    <th className="py-2 pr-3">Category</th>
+                    <th className="py-2 pr-3">Staff</th>
+                    <th className="py-2 pr-3">Appointments</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8EAED] dark:divide-slate-800">
+                  {(data?.departmentPerformance || [])
+                    .filter((d) => !q || d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q))
+                    .map((d) => (
+                      <tr key={d.id}>
+                        <td className="py-2 pr-3 font-semibold">{d.name} ({d.code})</td>
+                        <td className="py-2 pr-3">{d.category}</td>
+                        <td className="py-2 pr-3">{d.staffCount}</td>
+                        <td className="py-2 pr-3">{d.appointmentCount}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card title="Recent Hospital Activity" className="lg:col-span-6">
+            <div className="max-h-64 space-y-2 overflow-y-auto text-xs">
+              {(data?.hospitalActivity || []).length === 0 ? (
+                <p className="text-[#626A73]">Audit entries appear here as actions run.</p>
+              ) : (
+                data.hospitalActivity.map((log) => (
+                  <div key={log.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span><strong className="text-[#2563EB]">{log.action}</strong> • {log.user?.email || 'system'}</span>
+                    <span className="text-[11px] text-[#626A73]">{formatDateTime(log.createdAt)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {portalKey === 'DOCTOR' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="Today's Consultation Queue" className="lg:col-span-7">
+            {(data?.appointments || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No appointments scheduled for today yet.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.appointments
+                  .filter((a) => !q || `${a.patient?.firstName} ${a.patient?.lastName}`.toLowerCase().includes(q))
+                  .map((a) => (
+                    <div key={a.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <div>
+                        <p className="font-semibold">Token #{a.tokenNumber} • {a.patient?.firstName} {a.patient?.lastName} ({a.patient?.mrn})</p>
+                        <p className="text-[11px] text-[#626A73]">{a.department?.name} • {a.reason || 'OPD Consultation'}</p>
+                      </div>
+                      <Badge tone="teal">{a.status}</Badge>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Clinical Patient Alerts & Follow-ups" className="lg:col-span-5">
+            {(data?.alerts || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No active emergency or critical laboratory alerts.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.alerts.map((al) => (
+                  <div key={al.id} className="rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900 dark:bg-rose-950/30">
+                    <p className="font-semibold text-rose-700 dark:text-rose-300">{al.title}</p>
+                    <p className="text-[11px] text-[#626A73]">Patient: {al.patient}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {portalKey === 'NURSE' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="Assigned Wards & Inpatients" className="lg:col-span-7">
+            {(data?.admissions || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No active inpatients currently admitted.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.admissions.map((adm) => (
+                  <div key={adm.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">{adm.patient?.firstName} {adm.patient?.lastName} ({adm.patient?.mrn})</p>
+                      <p className="text-[11px] text-[#626A73]">
+                        {adm.bed?.ward?.name || 'Ward'} • Bed {adm.bed?.bedNumber || 'Pending'}
+                      </p>
+                    </div>
+                    <Badge tone="teal">{adm.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Shift Assignment" className="lg:col-span-5">
+            <div className="space-y-2 text-xs">
+              <p><span className="font-semibold">Designation:</span> {data?.shiftDetails?.designation || 'Registered Nurse'}</p>
+              <p><span className="font-semibold">Department:</span> {data?.shiftDetails?.department || 'Nursing Care'}</p>
+              <p><span className="font-semibold">Shift Pattern:</span> <Badge tone="brand">{data?.shiftDetails?.shiftPattern || 'DAY'}</Badge></p>
+              <p><span className="font-semibold">Employee Code:</span> {data?.shiftDetails?.employeeCode || '-'}</p>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {portalKey === 'RECEPTION' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="Active Token Queue" className="lg:col-span-7">
+            {(data?.tokenQueue || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No active OPD tokens in queue right now.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.tokenQueue.map((t) => (
+                  <div key={t.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">Token #{t.tokenNumber} • {t.patient?.firstName} {t.patient?.lastName}</p>
+                      <p className="text-[11px] text-[#626A73]">Dr. {t.doctor?.user?.firstName} {t.doctor?.user?.lastName}</p>
+                    </div>
+                    <Badge tone="brand">{t.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Available Doctors on Duty" className="lg:col-span-5">
+            {(data?.doctors || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No doctors marked available currently.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.doctors.map((d) => (
+                  <div key={d.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">Dr. {d.user?.firstName} {d.user?.lastName}</p>
+                      <p className="text-[11px] text-[#626A73]">{d.department?.name || d.specialization || 'Consultant'}</p>
+                    </div>
+                    <Badge tone="success">Available</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {portalKey === 'BILLING' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="Recent Invoices & Outstanding Balances" className="lg:col-span-7">
+            {(data?.recentInvoices || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No invoices recorded yet.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.recentInvoices.map((inv) => (
+                  <div key={inv.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">{inv.invoiceNo} • {inv.patient?.firstName} {inv.patient?.lastName}</p>
+                      <p className="text-[11px] text-[#626A73]">Total {formatCurrency(inv.totalAmount)} • Paid {formatCurrency(inv.paidAmount)}</p>
+                    </div>
+                    <Badge tone={inv.status === 'PAID' ? 'success' : 'amber'}>{inv.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Insurance Claims & Refunds" className="lg:col-span-5">
+            <div className="space-y-2 text-xs">
+              {(data?.claims || []).length === 0 && (data?.refunds || []).length === 0 ? (
+                <p className="text-[#626A73]">No pending insurance claims or refunds.</p>
+              ) : (
+                <>
+                  {(data?.claims || []).map((c) => (
+                    <div key={c.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <span>{c.provider?.name} • {c.policyNumber}</span>
+                      <Badge tone="brand">{c.status}</Badge>
+                    </div>
+                  ))}
+                  {(data?.refunds || []).map((rf) => (
+                    <div key={rf.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <span>Refund {rf.refundNo}</span>
+                      <Badge tone="amber">{formatCurrency(rf.amount)}</Badge>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {portalKey === 'PATIENT' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card title="My Appointments & Token History" className="lg:col-span-7">
+            {(data?.appointments || []).length === 0 ? (
+              <p className="text-xs text-[#626A73]">No appointments booked yet.</p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                {data.appointments.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">Token #{a.tokenNumber} • Dr. {a.doctor?.user?.firstName} {a.doctor?.user?.lastName}</p>
+                      <p className="text-[11px] text-[#626A73]">{a.department?.name} • {formatDateTime(a.scheduledAt)}</p>
+                    </div>
+                    <Badge tone="teal">{a.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Prescriptions, Lab Reports & Bills" className="lg:col-span-5">
+            <div className="space-y-2 text-xs">
+              {(data?.labReports || []).map((lab) => (
+                <div key={lab.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                  <span>{lab.testName} ({lab.orderNo})</span>
+                  <Badge tone="brand">{lab.status}</Badge>
+                </div>
+              ))}
+              {(data?.invoices || []).map((inv) => (
+                <div key={inv.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                  <span>Bill {inv.invoiceNo} ({formatCurrency(inv.totalAmount)})</span>
+                  <Badge tone={inv.status === 'PAID' ? 'success' : 'amber'}>{inv.status}</Badge>
+                </div>
+              ))}
+              {(data?.labReports || []).length === 0 && (data?.invoices || []).length === 0 && (
+                <p className="text-[#626A73]">No recent lab orders or bills on file.</p>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Quick Portal Module Links */}
+      <Card title={`${portal.shortName} Portal Modules`}>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+          {portal.navItems.map((item) => (
+            <Link
+              key={item.slug}
+              to={item.path}
+              className="rounded-xl border border-[#E8EAED] px-3 py-2.5 text-xs font-medium hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-800"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}

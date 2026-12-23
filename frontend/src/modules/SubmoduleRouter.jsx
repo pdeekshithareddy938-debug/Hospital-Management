@@ -21,8 +21,10 @@ import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import { UserManagementModule } from './UserManagementModule';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 
-export function SubmoduleRouter() {
-  const { portalId, submoduleSlug } = useParams();
+export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}) {
+  const { portalId: paramPortalId, submoduleSlug: paramSlug } = useParams();
+  const portalId = portalIdOverride || paramPortalId;
+  const submoduleSlug = submoduleSlugOverride || paramSlug;
   const { user } = useAuth();
   const { portal, submodule } = getSubmodule(portalId, submoduleSlug);
 

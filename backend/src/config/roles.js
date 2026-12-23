@@ -26,6 +26,39 @@ export const USER_ROLES = {
 
 export const ALL_ROLES = Object.values(USER_ROLES);
 
+export const PORTAL_LOGIN_CONFIG = {
+  SUPER_ADMIN: {
+    key: 'SUPER_ADMIN',
+    label: 'Super Admin Portal',
+    allowedRoles: [USER_ROLES.SUPER_ADMIN],
+  },
+  DOCTOR: {
+    key: 'DOCTOR',
+    label: 'Doctor Portal',
+    allowedRoles: [USER_ROLES.DOCTOR],
+  },
+  NURSE: {
+    key: 'NURSE',
+    label: 'Nurse Portal',
+    allowedRoles: [USER_ROLES.NURSE],
+  },
+  RECEPTION: {
+    key: 'RECEPTION',
+    label: 'Reception Portal',
+    allowedRoles: [USER_ROLES.RECEPTIONIST],
+  },
+  BILLING: {
+    key: 'BILLING',
+    label: 'Billing Staff Portal',
+    allowedRoles: [USER_ROLES.BILLING_STAFF, USER_ROLES.ACCOUNTANT],
+  },
+  PATIENT: {
+    key: 'PATIENT',
+    label: 'Patient Portal',
+    allowedRoles: [USER_ROLES.PATIENT, USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT],
+  },
+};
+
 export const ROLE_PERMISSIONS = {
   SUPER_ADMIN: ['*'],
   HOSPITAL_ADMIN: [

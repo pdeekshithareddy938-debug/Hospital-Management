@@ -22,6 +22,7 @@ export const erpService = {
   health: () => apiRequest('/health'),
 
   getPortalSummary: (portalId) => apiRequest(`/portals/${portalId}/summary`).then((r) => r.data),
+  getRoleDashboard: (portalKey) => apiRequest(`/portals/role-dashboard/${portalKey}`).then((r) => r.data),
   getCommandCenter: () => apiRequest('/command-center/overview').then((r) => r.data),
   getAiInsights: () => apiRequest('/ai-intelligence/insights').then((r) => r.data),
 

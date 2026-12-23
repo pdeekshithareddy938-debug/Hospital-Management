@@ -4,6 +4,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { generateOpaqueToken, hashOpaqueToken, signAccessToken } from '../utils/jwt.js';
 import { recordAuditLog } from './auditService.js';
+import { PORTAL_LOGIN_CONFIG } from '../config/roles.js';
 
 export function sanitizeUser(user) {
   return {
@@ -25,7 +26,7 @@ function getRefreshTtlMs(rememberMe) {
   return (rememberMe ? 7 * 24 : 24) * 60 * 60 * 1000;
 }
 
-export async function loginUser({ identifier, email, password, rememberMe = false }, req) {
+export async function loginUser({ identifier, email, password, rememberMe = false, portalKey }, req) {
   const loginId = (identifier || email || '').trim().toLowerCase();
   const user = await prisma.user.findFirst({
     where: {
@@ -64,6 +65,24 @@ export async function loginUser({ identifier, email, password, rememberMe = fals
       metadata: { reason: 'INVALID_PASSWORD' },
     });
     throw new ApiError(401, 'Invalid credentials.');
+  }
+
+  if (portalKey) {
+    const portalSpec = PORTAL_LOGIN_CONFIG[portalKey];
+    if (!portalSpec || !portalSpec.allowedRoles.includes(user.role)) {
+      await recordAuditLog({
+        userId: user.id,
+        action: 'PORTAL_LOGIN_ROLE_MISMATCH',
+        resource: 'Auth',
+        resourceId: user.id,
+        req,
+        metadata: { portalKey, userRole: user.role },
+      });
+      throw new ApiError(
+        403,
+        `Access denied for ${portalSpec?.label || portalKey}. Your role (${user.role}) must sign in through its assigned portal.`
+      );
+    }
   }
 
   const updated = await prisma.user.update({

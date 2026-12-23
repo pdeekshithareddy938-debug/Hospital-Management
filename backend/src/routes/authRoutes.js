@@ -39,6 +39,7 @@ const loginSchema = z
     email: z.string().trim().min(2).optional(),
     password: z.string().min(8, 'Password must be at least 8 characters.'),
     rememberMe: z.boolean().optional(),
+    portalKey: z.enum(['SUPER_ADMIN', 'DOCTOR', 'NURSE', 'RECEPTION', 'BILLING', 'PATIENT']).optional(),
   })
   .refine((d) => Boolean((d.identifier || d.email || '').trim()), {
     message: 'Email or username is required.',

@@ -99,3 +99,26 @@ export function getDefaultPortalPath(role) {
       return '/erp/portal/patient-doctor-services/services-overview';
   }
 }
+
+export function getPortalLoginPath(role) {
+  switch (role) {
+    case USER_ROLES.SUPER_ADMIN:
+    case USER_ROLES.HOSPITAL_ADMIN:
+    case USER_ROLES.BRANCH_ADMIN:
+      return '/super-admin/login';
+    case USER_ROLES.DOCTOR:
+      return '/doctor/login';
+    case USER_ROLES.NURSE:
+      return '/nurse/login';
+    case USER_ROLES.RECEPTIONIST:
+      return '/reception/login';
+    case USER_ROLES.BILLING_STAFF:
+    case USER_ROLES.ACCOUNTANT:
+      return '/billing/login';
+    case USER_ROLES.PATIENT:
+    case USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT:
+      return '/patient/login';
+    default:
+      return '/login';
+  }
+}

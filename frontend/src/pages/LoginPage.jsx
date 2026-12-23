@@ -18,6 +18,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../context/ToastContext';
 import { erpService } from '../services/erpService';
 import { ROLE_META, USER_ROLES, getDefaultPortalPath } from '../utilities/roles';
+import { ROLE_PORTAL_LIST } from '../utilities/rolePortals';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -244,6 +245,23 @@ export function LoginPage() {
           <p className="mt-1 text-xs font-medium text-[#0F766E] dark:text-emerald-400">
             ONE HOSPITAL. EVERY DEPARTMENT. ONE SMART PLATFORM.
           </p>
+        </div>
+
+        <div className="mb-5 rounded-2xl border border-[#E8EAED] bg-white p-3.5 shadow-subtle dark:border-slate-800 dark:bg-[#0F1E33]">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#626A73] dark:text-slate-400">
+            Dedicated Role Portals
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {ROLE_PORTAL_LIST.map((p) => (
+              <Link
+                key={p.key}
+                to={p.loginPath}
+                className="rounded-lg border border-[#E8EAED] bg-[#F7F8FA] px-2.5 py-1.5 text-center text-[11px] font-semibold text-[#171717] transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-700 dark:bg-[#0B1320] dark:text-slate-200"
+              >
+                {p.shortName} Login
+              </Link>
+            ))}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-[#E8EAED] bg-white p-6 shadow-elevated sm:p-8 dark:border-slate-800 dark:bg-[#0F1E33]">

@@ -1,0 +1,436 @@
+import { prisma } from '../config/database.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { resolveTenantScope } from '../middleware/roleMiddleware.js';
+import { PORTAL_LOGIN_CONFIG, USER_ROLES } from '../config/roles.js';
+import { ApiError } from '../utils/ApiError.js';
+
+export const getRoleDashboard = asyncHandler(async (req, res) => {
+  const portalKey = String(req.params.portalKey || '').toUpperCase();
+  const portalSpec = PORTAL_LOGIN_CONFIG[portalKey];
+  if (!portalSpec) {
+    throw new ApiError(404, 'Unknown portal dashboard key.');
+  }
+
+  const isSuperAdmin = req.user.role === USER_ROLES.SUPER_ADMIN;
+  if (!isSuperAdmin && !portalSpec.allowedRoles.includes(req.user.role)) {
+    throw new ApiError(403, `Role ${req.user.role} is not authorized to access ${portalSpec.label} metrics.`);
+  }
+
+  const { hospitalId, branchId } = resolveTenantScope(req);
+  const branchFilter = req.user.role === USER_ROLES.BRANCH_ADMIN && branchId ? { branchId } : {};
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const notifications = await prisma.notification.findMany({
+    where: { OR: [{ userId: req.user.id }, { role: req.user.role }, { userId: null, role: null }] },
+    orderBy: { createdAt: 'desc' },
+    take: 8,
+  });
+
+  if (portalKey === 'SUPER_ADMIN') {
+    const [
+      totalPatients,
+      totalDoctors,
+      totalNurses,
+      totalStaff,
+      appointments,
+      admissions,
+      availableBeds,
+      occupiedBeds,
+      paymentsSum,
+      expensesSum,
+      departments,
+      hospitalActivity,
+    ] = await Promise.all([
+      prisma.patient.count({ where: { hospitalId, ...branchFilter } }),
+      prisma.user.count({ where: { hospitalId, role: 'DOCTOR', isActive: true } }),
+      prisma.user.count({ where: { hospitalId, role: 'NURSE', isActive: true } }),
+      prisma.user.count({ where: { hospitalId, isActive: true, role: { notIn: ['PATIENT', 'AUTHORIZED_PATIENT_ATTENDANT'] } } }),
+      prisma.appointment.count({ where: { branch: { hospitalId }, ...branchFilter } }),
+      prisma.ipdAdmission.count({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } } }),
+      prisma.bed.count({ where: { ward: { branch: { hospitalId }, ...branchFilter }, status: 'AVAILABLE' } }),
+      prisma.bed.count({ where: { ward: { branch: { hospitalId }, ...branchFilter }, status: 'OCCUPIED' } }),
+      prisma.payment.aggregate({ _sum: { amount: true }, where: { invoice: { branch: { hospitalId }, ...branchFilter }, isRefund: false } }),
+      prisma.expense.aggregate({ _sum: { amount: true }, where: { branch: { hospitalId }, ...branchFilter } }),
+      prisma.department.findMany({
+        where: { hospitalId, isActive: true },
+        include: { _count: { select: { staff: true, appointments: true, wards: true } } },
+        take: 10,
+      }),
+      prisma.auditLog.findMany({
+        include: { user: { select: { email: true, role: true, firstName: true, lastName: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        metrics: {
+          totalPatients,
+          totalDoctors,
+          totalNurses,
+          totalStaff,
+          appointments,
+          admissions,
+          availableBeds,
+          occupiedBeds,
+          revenue: Number(paymentsSum._sum.amount || 0),
+          expenses: Number(expensesSum._sum.amount || 0),
+        },
+        departmentPerformance: departments.map((d) => ({
+          id: d.id,
+          code: d.code,
+          name: d.name,
+          category: d.category,
+          staffCount: d._count.staff,
+          appointmentCount: d._count.appointments,
+          wardCount: d._count.wards,
+        })),
+        hospitalActivity,
+        notifications,
+      },
+    });
+  }
+
+  if (portalKey === 'DOCTOR') {
+    const staffProfile = await prisma.staffProfile.findUnique({ where: { userId: req.user.id } });
+    const doctorFilter = staffProfile ? { doctorId: staffProfile.id } : {};
+
+    const [
+      todaysAppointmentsList,
+      pendingConsultations,
+      completedConsultations,
+      pendingLabReports,
+      followUps,
+      emergencyAlerts,
+      criticalLabs,
+    ] = await Promise.all([
+      prisma.appointment.findMany({
+        where: { branch: { hospitalId }, ...doctorFilter, scheduledAt: { gte: todayStart } },
+        include: { patient: { select: { id: true, mrn: true, firstName: true, lastName: true, phone: true } }, department: { select: { name: true } } },
+        orderBy: { tokenNumber: 'asc' },
+        take: 15,
+      }),
+      prisma.appointment.count({
+        where: { branch: { hospitalId }, ...doctorFilter, status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'] } },
+      }),
+      prisma.opdVisit.count({ where: { patient: { hospitalId }, ...doctorFilter } }),
+      prisma.labOrder.count({ where: { branch: { hospitalId }, status: { in: ['ORDERED', 'SAMPLE_COLLECTED', 'PROCESSING'] } } }),
+      prisma.opdVisit.findMany({
+        where: { patient: { hospitalId }, ...doctorFilter, followUpDate: { gte: todayStart } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { followUpDate: 'asc' },
+        take: 10,
+      }),
+      prisma.emergencyCase.findMany({
+        where: { branch: { hospitalId }, status: 'ACTIVE' },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { arrivedAt: 'desc' },
+        take: 6,
+      }),
+      prisma.labOrder.findMany({
+        where: { branch: { hospitalId }, isCritical: true },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { orderedAt: 'desc' },
+        take: 6,
+      }),
+    ]);
+
+    const assignedPatientIds = new Set(todaysAppointmentsList.map((a) => a.patientId));
+    const totalPatients = assignedPatientIds.size || (await prisma.patient.count({ where: { hospitalId } }));
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        metrics: {
+          todaysAppointments: todaysAppointmentsList.length,
+          assignedPatients: totalPatients,
+          pendingConsultations,
+          completedConsultations,
+          pendingLabReports,
+          followUpAppointments: followUps.length,
+          patientAlerts: emergencyAlerts.length + criticalLabs.length,
+        },
+        appointments: todaysAppointmentsList,
+        followUps,
+        alerts: [
+          ...emergencyAlerts.map((e) => ({ id: e.id, type: 'EMERGENCY', title: `${e.triageLevel}: ${e.chiefComplaint}`, patient: e.patient ? `${e.patient.firstName} ${e.patient.lastName}` : e.walkInName || 'Walk-in', at: e.arrivedAt })),
+          ...criticalLabs.map((l) => ({ id: l.id, type: 'CRITICAL_LAB', title: `Critical ${l.testName} (${l.resultValue || 'Pending'})`, patient: l.patient ? `${l.patient.firstName} ${l.patient.lastName}` : '-', at: l.orderedAt })),
+        ],
+        notifications,
+      },
+    });
+  }
+
+  if (portalKey === 'NURSE') {
+    const [nurseProfile, activeAdmissions, wards, pendingPrescriptions, recentMeds, emergencyAlerts, icuAlerts, nursingRecords] = await Promise.all([
+      prisma.staffProfile.findUnique({ where: { userId: req.user.id }, include: { department: true } }),
+      prisma.ipdAdmission.findMany({
+        where: { branch: { hospitalId }, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } },
+        include: {
+          patient: { select: { mrn: true, firstName: true, lastName: true } },
+          bed: { include: { ward: { select: { name: true, code: true } } } },
+        },
+        orderBy: { admittedAt: 'desc' },
+        take: 15,
+      }),
+      prisma.ward.findMany({
+        where: { branch: { hospitalId } },
+        include: { beds: { select: { status: true } } },
+      }),
+      prisma.prescription.count({ where: { patient: { hospitalId }, status: { in: ['PENDING', 'PARTIAL'] } } }),
+      prisma.medicationAdministration.findMany({
+        where: { patient: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { administeredAt: 'desc' },
+        take: 8,
+      }),
+      prisma.emergencyCase.findMany({ where: { branch: { hospitalId }, status: 'ACTIVE' }, take: 8 }),
+      prisma.icuObservation.findMany({ where: { admission: { branch: { hospitalId } }, alertFlag: true }, take: 8 }),
+      prisma.departmentRecord.findMany({
+        where: { branch: { hospitalId }, moduleSlug: { in: ['nursing-management', 'vital-signs'] }, status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        metrics: {
+          assignedPatients: activeAdmissions.length,
+          assignedWards: wards.length,
+          pendingMedicationTasks: pendingPrescriptions,
+          patientVitalAlerts: emergencyAlerts.length + icuAlerts.length,
+          nursingTasks: nursingRecords.length,
+          shiftInfo: nurseProfile?.shiftPattern || 'DAY',
+        },
+        shiftDetails: {
+          employeeCode: nurseProfile?.employeeCode || 'NUR-SHIFT',
+          designation: nurseProfile?.designation || 'Registered Staff Nurse',
+          department: nurseProfile?.department?.name || 'General & Critical Nursing',
+          shiftPattern: nurseProfile?.shiftPattern || 'DAY',
+        },
+        admissions: activeAdmissions,
+        wards: wards.map((w) => ({
+          id: w.id,
+          name: w.name,
+          wardType: w.wardType,
+          floor: w.floor,
+          totalBeds: w.beds.length,
+          occupiedBeds: w.beds.filter((b) => b.status === 'OCCUPIED').length,
+          availableBeds: w.beds.filter((b) => b.status === 'AVAILABLE').length,
+        })),
+        recentMedications: recentMeds,
+        nursingRecords,
+        notifications,
+      },
+    });
+  }
+
+  if (portalKey === 'RECEPTION') {
+    const [todaysRegistrations, todaysAppointmentsList, activeTokens, availableDoctors, admissionRequests, availableBeds, occupiedBeds] = await Promise.all([
+      prisma.patient.count({ where: { hospitalId, createdAt: { gte: todayStart } } }),
+      prisma.appointment.findMany({
+        where: { branch: { hospitalId }, scheduledAt: { gte: todayStart } },
+        include: {
+          patient: { select: { mrn: true, firstName: true, lastName: true, phone: true } },
+          doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+          department: { select: { name: true } },
+        },
+        orderBy: { tokenNumber: 'asc' },
+        take: 20,
+      }),
+      prisma.appointment.findMany({
+        where: { branch: { hospitalId }, status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'] } },
+        include: {
+          patient: { select: { mrn: true, firstName: true, lastName: true } },
+          doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+        },
+        orderBy: [{ scheduledAt: 'asc' }, { tokenNumber: 'asc' }],
+        take: 15,
+      }),
+      prisma.staffProfile.findMany({
+        where: { isAvailable: true, user: { hospitalId, role: 'DOCTOR', isActive: true } },
+        include: { user: { select: { firstName: true, lastName: true } }, department: { select: { name: true } } },
+      }),
+      prisma.ipdAdmission.findMany({
+        where: { branch: { hospitalId }, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, bed: true },
+        orderBy: { admittedAt: 'desc' },
+        take: 10,
+      }),
+      prisma.bed.count({ where: { ward: { branch: { hospitalId } }, status: 'AVAILABLE' } }),
+      prisma.bed.count({ where: { ward: { branch: { hospitalId } }, status: 'OCCUPIED' } }),
+    ]);
+
+    const waitingCount = activeTokens.filter((t) => ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN'].includes(t.status)).length;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        metrics: {
+          todaysRegistrations,
+          todaysAppointments: todaysAppointmentsList.length,
+          waitingPatients: waitingCount,
+          activeTokens: activeTokens.length,
+          availableDoctors: availableDoctors.length,
+          admissionRequests: admissionRequests.length,
+          availableBeds,
+          occupiedBeds,
+        },
+        tokenQueue: activeTokens,
+        doctors: availableDoctors,
+        admissions: admissionRequests,
+        notifications,
+      },
+    });
+  }
+
+  if (portalKey === 'BILLING') {
+    const [todaysRevenueAgg, invoices, payments, claims, refunds] = await Promise.all([
+      prisma.payment.aggregate({
+        _sum: { amount: true },
+        where: { invoice: { branch: { hospitalId } }, paidAt: { gte: todayStart }, isRefund: false },
+      }),
+      prisma.invoice.findMany({
+        where: { branch: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { issuedAt: 'desc' },
+        take: 25,
+      }),
+      prisma.payment.findMany({
+        where: { invoice: { branch: { hospitalId } }, isRefund: false },
+        orderBy: { paidAt: 'desc' },
+        take: 15,
+      }),
+      prisma.insuranceClaim.findMany({
+        where: { patient: { hospitalId } },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, provider: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+      }),
+      prisma.refund.findMany({
+        where: { invoice: { branch: { hospitalId } } },
+        orderBy: { refundedAt: 'desc' },
+        take: 12,
+      }),
+    ]);
+
+    const pendingInvoices = invoices.filter((i) => ['PENDING', 'PARTIALLY_PAID'].includes(i.status));
+    const outstandingAmount = pendingInvoices.reduce((s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)), 0);
+    const totalPaymentsAmount = payments.reduce((s, p) => s + Number(p.amount), 0);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        metrics: {
+          todaysRevenue: Number(todaysRevenueAgg._sum.amount || 0),
+          pendingBills: pendingInvoices.length,
+          completedPayments: payments.length,
+          completedPaymentsAmount: totalPaymentsAmount,
+          outstandingPayments: outstandingAmount,
+          insuranceClaims: claims.filter((c) => ['PRE_AUTH_REQUESTED', 'SUBMITTED', 'UNDER_REVIEW'].includes(c.status)).length,
+          refundRequests: refunds.length,
+        },
+        recentInvoices: invoices,
+        recentPayments: payments,
+        claims,
+        refunds,
+        notifications,
+      },
+    });
+  }
+
+  // PATIENT
+  const patient = await prisma.patient.findFirst({ where: { userId: req.user.id } });
+  if (!patient) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        portalKey,
+        patient: null,
+        metrics: {
+          upcomingAppointments: 0,
+          appointmentHistory: 0,
+          currentTokenStatus: 'No Active Token',
+          prescriptions: 0,
+          laboratoryReports: 0,
+          pendingBills: 0,
+          followUpReminders: 0,
+        },
+        appointments: [],
+        prescriptions: [],
+        labReports: [],
+        invoices: [],
+        followUps: [],
+        notifications,
+      },
+    });
+  }
+
+  const [appointments, prescriptions, labReports, invoices, followUps] = await Promise.all([
+    prisma.appointment.findMany({
+      where: { patientId: patient.id },
+      include: { doctor: { include: { user: { select: { firstName: true, lastName: true } } } }, department: { select: { name: true } } },
+      orderBy: { scheduledAt: 'desc' },
+      take: 20,
+    }),
+    prisma.prescription.findMany({
+      where: { patientId: patient.id },
+      include: { items: true, prescriber: { include: { user: { select: { firstName: true, lastName: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 15,
+    }),
+    prisma.labOrder.findMany({
+      where: { patientId: patient.id },
+      orderBy: { orderedAt: 'desc' },
+      take: 15,
+    }),
+    prisma.invoice.findMany({
+      where: { patientId: patient.id },
+      orderBy: { issuedAt: 'desc' },
+      take: 15,
+    }),
+    prisma.opdVisit.findMany({
+      where: { patientId: patient.id, followUpDate: { gte: todayStart } },
+      orderBy: { followUpDate: 'asc' },
+      take: 10,
+    }),
+  ]);
+
+  const upcoming = appointments.filter((a) => ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'].includes(a.status));
+  const pendingBillsList = invoices.filter((i) => ['PENDING', 'PARTIALLY_PAID'].includes(i.status));
+  const pendingBalance = pendingBillsList.reduce((s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)), 0);
+  const currentToken = upcoming[0] ? `#${upcoming[0].tokenNumber} (${upcoming[0].status})` : 'No Active Token';
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      portalKey,
+      patient: { id: patient.id, mrn: patient.mrn, firstName: patient.firstName, lastName: patient.lastName, bloodGroup: patient.bloodGroup, phone: patient.phone },
+      metrics: {
+        upcomingAppointments: upcoming.length,
+        appointmentHistory: appointments.length,
+        currentTokenStatus: currentToken,
+        prescriptions: prescriptions.length,
+        laboratoryReports: labReports.length,
+        pendingBills: pendingBalance,
+        followUpReminders: followUps.length,
+      },
+      appointments,
+      prescriptions,
+      labReports,
+      invoices,
+      followUps,
+      notifications,
+    },
+  });
+});
