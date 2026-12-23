@@ -1,0 +1,98 @@
+import { apiRequest } from './apiClient';
+
+export const erpService = {
+  getPublicHome: () => apiRequest('/public/home').then((r) => r.data),
+  bookPublicAppointment: (data) =>
+    apiRequest('/public/appointments', { method: 'POST', body: JSON.stringify(data) }),
+  submitPublicFeedback: (data) =>
+    apiRequest('/public/feedback', { method: 'POST', body: JSON.stringify(data) }),
+
+  login: (creds) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(creds) }).then((r) => r.data),
+  forgotPassword: (email) =>
+    apiRequest('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  changePassword: (data) =>
+    apiRequest('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
+  getMyActivity: () => apiRequest('/auth/activity').then((r) => r.data.logs),
+  me: () => apiRequest('/auth/me').then((r) => r.data),
+  logout: () => apiRequest('/auth/logout', { method: 'POST' }).catch(() => null),
+  health: () => apiRequest('/health'),
+
+  getPortalSummary: (portalId) => apiRequest(`/portals/${portalId}/summary`).then((r) => r.data),
+  getCommandCenter: () => apiRequest('/command-center/overview').then((r) => r.data),
+  getAiInsights: () => apiRequest('/ai-intelligence/insights').then((r) => r.data),
+
+  listNotifications: () => apiRequest('/notifications').then((r) => r.data.notifications),
+  markNotificationRead: (id) => apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }),
+
+  listPatients: (q = '') => apiRequest(`/patients${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => r.data.patients),
+  createPatient: (data) => apiRequest('/patients', { method: 'POST', body: JSON.stringify(data) }),
+  updatePatient: (id, data) => apiRequest(`/patients/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getPatient: (id) => apiRequest(`/patients/${id}`).then((r) => r.data.patient),
+
+  listAppointments: () => apiRequest('/appointments').then((r) => r.data.appointments),
+  createAppointment: (data) => apiRequest('/appointments', { method: 'POST', body: JSON.stringify(data) }),
+  updateAppointmentStatus: (id, status) =>
+    apiRequest(`/appointments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  listOpdVisits: () => apiRequest('/opd').then((r) => r.data.visits),
+  createOpdVisit: (data) => apiRequest('/opd', { method: 'POST', body: JSON.stringify(data) }),
+
+  listBedsAndWards: () => apiRequest('/beds').then((r) => r.data.wards),
+  updateBedStatus: (id, status) => apiRequest(`/beds/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  listAdmissions: () => apiRequest('/admissions').then((r) => r.data.admissions),
+  createAdmission: (data) => apiRequest('/admissions', { method: 'POST', body: JSON.stringify(data) }),
+  transferAdmissionBed: (id, data) => apiRequest(`/admissions/${id}/transfer`, { method: 'POST', body: JSON.stringify(data) }),
+  dischargeAdmission: (id, payload) =>
+    apiRequest(`/admissions/${id}/discharge`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  listEmergencyCases: () => apiRequest('/emergency').then((r) => r.data.cases),
+  createEmergencyCase: (data) => apiRequest('/emergency', { method: 'POST', body: JSON.stringify(data) }),
+
+  listLabOrders: () => apiRequest('/lab-orders').then((r) => r.data),
+  createLabOrder: (data) => apiRequest('/lab-orders', { method: 'POST', body: JSON.stringify(data) }),
+  updateLabOrder: (id, data) => apiRequest(`/lab-orders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  listRadiologyOrders: () => apiRequest('/radiology-orders').then((r) => r.data.orders),
+  createRadiologyOrder: (data) => apiRequest('/radiology-orders', { method: 'POST', body: JSON.stringify(data) }),
+  updateRadiologyOrder: (id, data) => apiRequest(`/radiology-orders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  listPharmacyMedicines: () => apiRequest('/pharmacy/medicines').then((r) => r.data.medicines),
+  addMedicine: (data) => apiRequest('/pharmacy/medicines', { method: 'POST', body: JSON.stringify(data) }),
+  dispenseMedicine: (data) => apiRequest('/pharmacy/dispense', { method: 'POST', body: JSON.stringify(data) }),
+  returnMedicine: (data) => apiRequest('/pharmacy/returns', { method: 'POST', body: JSON.stringify(data) }),
+
+  listInvoices: () => apiRequest('/billing/invoices').then((r) => r.data.invoices),
+  createInvoice: (data) => apiRequest('/billing/invoices', { method: 'POST', body: JSON.stringify(data) }),
+  recordPayment: (data) => apiRequest('/billing/payments', { method: 'POST', body: JSON.stringify(data) }),
+  listExpenses: () => apiRequest('/billing/expenses').then((r) => r.data.expenses),
+  createExpense: (data) => apiRequest('/billing/expenses', { method: 'POST', body: JSON.stringify(data) }),
+  listClaims: () => apiRequest('/billing/insurance-claims').then((r) => r.data),
+  createClaim: (data) => apiRequest('/billing/insurance-claims', { method: 'POST', body: JSON.stringify(data) }),
+
+  listBranches: () => apiRequest('/admin/branches').then((r) => r.data.branches),
+  createBranch: (data) => apiRequest('/admin/branches', { method: 'POST', body: JSON.stringify(data) }),
+  listDepartments: () => apiRequest('/admin/departments').then((r) => r.data.departments),
+  createDepartment: (data) => apiRequest('/admin/departments', { method: 'POST', body: JSON.stringify(data) }),
+  listUsers: () => apiRequest('/admin/users').then((r) => r.data.users),
+  createUser: (data) => apiRequest('/admin/users', { method: 'POST', body: JSON.stringify(data) }),
+  listRolesMatrix: () => apiRequest('/admin/roles').then((r) => r.data.roles),
+  updateRolePermissions: (data) => apiRequest('/admin/roles/permissions', { method: 'PUT', body: JSON.stringify(data) }),
+  listAuditLogs: () => apiRequest('/admin/audit-logs').then((r) => r.data.logs),
+
+  listBloodBank: () => apiRequest('/blood-bank/units').then((r) => r.data.units),
+  listAmbulanceFleet: () => apiRequest('/ambulance/fleet').then((r) => r.data),
+  listOperationTheatres: () => apiRequest('/operation-theatre/schedule').then((r) => r.data),
+
+  listModuleRecords: (slug, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/modules/${slug}/records${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+  createModuleRecord: (slug, data) => apiRequest(`/modules/${slug}/records`, { method: 'POST', body: JSON.stringify(data) }),
+  updateModuleRecord: (slug, id, data) => apiRequest(`/modules/${slug}/records/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteModuleRecord: (slug, id) => apiRequest(`/modules/${slug}/records/${id}`, { method: 'DELETE' }),
+};

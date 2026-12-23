@@ -1,0 +1,222 @@
+import { useEffect, useState } from 'react';
+import { QrCode, Search, UserPlus } from 'lucide-react';
+import { erpService } from '../services/erpService';
+import { Badge, Button, Card, Input, Modal } from '../components/ui';
+import { useToast } from '../context/ToastContext';
+import { formatDateOnly } from '../utilities/formatters';
+
+export function PatientsModule() {
+  const { addToast } = useToast();
+  const [patients, setPatients] = useState([]);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    dateOfBirth: '1992-01-01',
+    gender: 'FEMALE',
+    bloodGroup: 'O+',
+    phone: '',
+    email: '',
+    allergies: '',
+    existingDiseases: '',
+    consentSigned: true,
+  });
+
+  const load = async (search = '') => {
+    setLoading(true);
+    try {
+      const list = await erpService.listPatients(search);
+      setPatients(list);
+    } catch (err) {
+      addToast({ title: 'Load Patients Failed', message: err.message, tone: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const [duplicateAlert, setDuplicateAlert] = useState(null);
+
+  const handleRegister = async (e, allowDuplicate = false) => {
+    if (e) e.preventDefault();
+    setSaving(true);
+    setDuplicateAlert(null);
+    try {
+      await erpService.createPatient({ ...form, allowDuplicate });
+      addToast({ title: 'Patient Registered', message: 'Unified MRN & QR token created.', tone: 'success' });
+      setModalOpen(false);
+      load(query);
+    } catch (err) {
+      if (err.status === 409 && err.details?.duplicate) {
+        setDuplicateAlert(err.message);
+      } else {
+        addToast({ title: 'Registration Error', message: err.message, tone: 'error' });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openChart = async (id) => {
+    try {
+      const full = await erpService.getPatient(id);
+      setSelectedPatient(full);
+    } catch (err) {
+      addToast({ title: 'Access Error', message: err.message, tone: 'error' });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Patient Management (Unified MRN)</h1>
+          <p className="text-xs text-[#626A73] dark:text-slate-400">
+            Centralized patient registry with QR identification, allergies, and longitudinal EHR.
+          </p>
+        </div>
+        <Button icon={UserPlus} onClick={() => setModalOpen(true)}>
+          Register Patient
+        </Button>
+      </div>
+
+      <Card>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search MRN, name, or phone..."
+              className="h-10 w-full rounded-lg border border-[#E8EAED] pl-9 pr-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+            />
+          </div>
+          <Button variant="outline" onClick={() => load(query)}>
+            Search
+          </Button>
+        </div>
+
+        {loading ? (
+          <p className="py-8 text-center text-xs text-[#626A73]">Loading PostgreSQL patient records...</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-[#E8EAED] dark:border-slate-800">
+            <table className="min-w-full divide-y divide-[#E8EAED] text-left text-xs dark:divide-slate-800">
+              <thead className="bg-[#F7F8FA] dark:bg-slate-800/60">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">MRN</th>
+                  <th className="px-4 py-3 font-semibold">Patient</th>
+                  <th className="px-4 py-3 font-semibold">Blood / Gender</th>
+                  <th className="px-4 py-3 font-semibold">Phone</th>
+                  <th className="px-4 py-3 font-semibold">Allergies</th>
+                  <th className="px-4 py-3 font-semibold">Consent</th>
+                  <th className="px-4 py-3 font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E8EAED] dark:divide-slate-800">
+                {patients.map((p) => (
+                  <tr key={p.id} className="hover:bg-[#F7F8FA] dark:hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-mono font-semibold text-[#2563EB]">{p.mrn}</td>
+                    <td className="px-4 py-3 font-medium">
+                      {p.firstName} {p.lastName}
+                    </td>
+                    <td className="px-4 py-3">{p.bloodGroup || '—'} / {p.gender}</td>
+                    <td className="px-4 py-3">{p.phone}</td>
+                    <td className="px-4 py-3">{p.allergies || 'None recorded'}</td>
+                    <td className="px-4 py-3">
+                      <Badge tone={p.consentSigned ? 'teal' : 'amber'}>
+                        {p.consentSigned ? 'Signed' : 'Pending'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Button size="sm" variant="outline" onClick={() => openChart(p.id)}>
+                        Unified Chart
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Modal isOpen={modalOpen} onClose={() => { setModalOpen(false); setDuplicateAlert(null); }} title="New Patient Registration">
+        {duplicateAlert && (
+          <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            <p className="font-semibold">{duplicateAlert}</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => handleRegister(null, true)}>
+              Confirm & Register Anyway
+            </Button>
+          </div>
+        )}
+        <form onSubmit={(e) => handleRegister(e, false)} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input id="p-fn" label="First Name" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+          <Input id="p-ln" label="Last Name" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+          <Input id="p-dob" type="date" label="Date of Birth" required value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium">Gender</label>
+            <select
+              className="h-10 w-full rounded-lg border border-[#E8EAED] px-3 text-sm dark:border-slate-700 dark:bg-[#0B1320]"
+              value={form.gender}
+              onChange={(e) => setForm({ ...form, gender: e.target.value })}
+            >
+              <option value="FEMALE">Female</option>
+              <option value="MALE">Male</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <Input id="p-phone" label="Phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <Input id="p-bg" label="Blood Group" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} />
+          <Input id="p-allergy" label="Allergies" className="sm:col-span-2" value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} />
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>Save to PostgreSQL</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(selectedPatient)}
+        onClose={() => setSelectedPatient(null)}
+        title={selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : ''}
+        subtitle={selectedPatient ? `MRN: ${selectedPatient.mrn}` : ''}
+      >
+        {selectedPatient && (
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-[#E8EAED] bg-[#F7F8FA] p-3 dark:border-slate-700 dark:bg-[#0B1320]">
+              <div>
+                <p className="font-semibold">Patient ID & QR Token</p>
+                <p className="font-mono text-[11px] text-[#2563EB]">{selectedPatient.qrToken}</p>
+              </div>
+              <QrCode className="h-8 w-8 text-[#183B56] dark:text-sky-300" />
+            </div>
+            <p>DOB: {formatDateOnly(selectedPatient.dateOfBirth)} • Blood: {selectedPatient.bloodGroup || '—'}</p>
+            <p>Allergies: {selectedPatient.allergies || 'None'} • History: {selectedPatient.existingDiseases || 'None'}</p>
+            <div className="grid grid-cols-3 gap-2 pt-2 text-center">
+              <div className="rounded-lg border p-2 dark:border-slate-700">
+                <p className="font-bold text-base">{selectedPatient.appointments?.length || 0}</p>
+                <p className="text-[10px] text-[#626A73]">Appointments</p>
+              </div>
+              <div className="rounded-lg border p-2 dark:border-slate-700">
+                <p className="font-bold text-base">{selectedPatient.labOrders?.length || 0}</p>
+                <p className="text-[10px] text-[#626A73]">Lab Orders</p>
+              </div>
+              <div className="rounded-lg border p-2 dark:border-slate-700">
+                <p className="font-bold text-base">{selectedPatient.invoices?.length || 0}</p>
+                <p className="text-[10px] text-[#626A73]">Invoices</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

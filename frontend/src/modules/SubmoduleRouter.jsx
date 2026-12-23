@@ -1,0 +1,86 @@
+import { useParams } from 'react-router-dom';
+import { getSubmodule } from '../utilities/portalRegistry';
+import { useAuth } from '../context/AuthContext';
+import { hasRoleAccess } from '../utilities/roles';
+import { Card } from '../components/ui';
+import { PortalDashboardView } from './PortalDashboardView';
+import { PatientsModule } from './PatientsModule';
+import { AppointmentsOpdModule } from './AppointmentsOpdModule';
+import { BedsIpdEmergencyModule } from './BedsIpdEmergencyModule';
+import { DischargeWorkflowModule } from './DischargeWorkflowModule';
+import { DiagnosticsPharmacyModule } from './DiagnosticsPharmacyModule';
+import { BillingInsuranceModule } from './BillingInsuranceModule';
+import {
+  AdminConsoleModule,
+  AiIntelligenceModule,
+  DedicatedOpsModule,
+  PatientPortalModule,
+  ReportsExportsModule,
+} from './AdminAiReportsModule';
+import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
+
+export function SubmoduleRouter() {
+  const { portalId, submoduleSlug } = useParams();
+  const { user } = useAuth();
+  const { portal, submodule } = getSubmodule(portalId, submoduleSlug);
+
+  if (!hasRoleAccess(user?.role, portal.allowedRoles)) {
+    return (
+      <Card title="Restricted Portal Access">
+        <p className="text-xs text-[#626A73]">
+          Your role ({user?.role}) is not authorized to open the {portal.name} portal.
+        </p>
+      </Card>
+    );
+  }
+
+  switch (submodule.engine) {
+    case 'portal-dashboard':
+      return <PortalDashboardView portal={portal} />;
+    case 'patients':
+      return <PatientsModule />;
+    case 'appointments':
+      return <AppointmentsOpdModule mode="appointments" />;
+    case 'opd':
+      return <AppointmentsOpdModule mode="opd" />;
+    case 'ipd':
+      return <BedsIpdEmergencyModule view="ipd" />;
+    case 'discharge':
+      return <DischargeWorkflowModule />;
+    case 'beds':
+      return <BedsIpdEmergencyModule view="beds" />;
+    case 'emergency':
+      return <BedsIpdEmergencyModule view="emergency" />;
+    case 'lab':
+      return <DiagnosticsPharmacyModule mode="laboratory" />;
+    case 'radiology':
+      return <DiagnosticsPharmacyModule mode="radiology" />;
+    case 'pharmacy':
+      return <DiagnosticsPharmacyModule mode="pharmacy" />;
+    case 'billing':
+      return <BillingInsuranceModule mode="billing" />;
+    case 'insurance':
+      return <BillingInsuranceModule mode="insurance" />;
+    case 'expenses':
+      return <UniversalSubmoduleLedger submodule={submodule} />;
+    case 'admin-console':
+      return <AdminConsoleModule />;
+    case 'blood-bank':
+      return <DedicatedOpsModule kind="blood-bank" />;
+    case 'ambulance':
+      return <DedicatedOpsModule kind="ambulance" />;
+    case 'ot':
+      return <DedicatedOpsModule kind="operation-theatre" />;
+    case 'ai':
+      return <AiIntelligenceModule />;
+    case 'reports':
+      return <ReportsExportsModule />;
+    case 'analytics-view':
+      return <PortalDashboardView portal={portal} />;
+    case 'patient-portal':
+      return <PatientPortalModule />;
+    case 'ledger':
+    default:
+      return <UniversalSubmoduleLedger submodule={submodule} />;
+  }
+}

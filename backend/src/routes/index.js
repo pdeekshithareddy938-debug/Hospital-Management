@@ -1,0 +1,36 @@
+import { Router } from 'express';
+import { checkDatabaseConnection } from '../config/database.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import authRoutes from './authRoutes.js';
+import publicRoutes from './publicRoutes.js';
+import adminRoutes from './adminRoutes.js';
+import clinicalRoutes from './clinicalRoutes.js';
+import diagnosticsPharmacyRoutes from './diagnosticsPharmacyRoutes.js';
+import financeRoutes from './financeRoutes.js';
+import operationsRoutes from './operationsRoutes.js';
+
+const router = Router();
+
+router.get(
+  '/health',
+  asyncHandler(async (_req, res) => {
+    const db = await checkDatabaseConnection();
+    res.status(200).json({
+      success: true,
+      service: 'MICRO360 – 360 Degree Hospital Management API',
+      status: 'operational',
+      timestamp: new Date().toISOString(),
+      database: db,
+    });
+  })
+);
+
+router.use('/auth', authRoutes);
+router.use('/public', publicRoutes);
+router.use('/admin', adminRoutes);
+router.use('/', clinicalRoutes);
+router.use('/', diagnosticsPharmacyRoutes);
+router.use('/billing', financeRoutes);
+router.use('/', operationsRoutes);
+
+export default router;
