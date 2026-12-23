@@ -277,40 +277,80 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   }
 
   if (portalKey === 'NURSE') {
-    const [nurseProfile, activeAdmissions, wards, pendingPrescriptions, recentMeds, emergencyAlerts, icuAlerts, nursingRecords, recentVitals, doctorInstructions] = await Promise.all([
+    const [
+      nurseProfile,
+      activeAdmissions,
+      wards,
+      pendingPrescriptions,
+      recentMeds,
+      emergencyAlerts,
+      icuAlerts,
+      nurseTasksAll,
+      recentVitals,
+      doctorInstructions,
+      nurseAuditActivity,
+    ] = await Promise.all([
       prisma.staffProfile.findUnique({ where: { userId: req.user.id }, include: { department: true } }),
       prisma.ipdAdmission.findMany({
-        where: { branch: { hospitalId }, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } },
+        where: { branch: { hospitalId }, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED', 'TRANSFERRED'] } },
         include: {
-          patient: { select: { mrn: true, firstName: true, lastName: true } },
-          bed: { include: { ward: { select: { name: true, code: true } } } },
+          patient: {
+            select: {
+              id: true,
+              mrn: true,
+              firstName: true,
+              lastName: true,
+              allergies: true,
+              vitalSigns: { orderBy: { recordedAt: 'desc' }, take: 1 },
+            },
+          },
+          attendingDoctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+          bed: { include: { ward: { select: { id: true, name: true, code: true } }, room: { select: { roomNumber: true } } } },
         },
         orderBy: { admittedAt: 'desc' },
-        take: 15,
+        take: 25,
       }),
       prisma.ward.findMany({
         where: { branch: { hospitalId } },
         include: { beds: { select: { status: true } } },
       }),
-      prisma.prescription.count({ where: { patient: { hospitalId }, status: { in: ['PENDING', 'PARTIAL'] } } }),
+      prisma.prescription.findMany({
+        where: { patient: { hospitalId }, status: { in: ['PENDING', 'PARTIAL', 'DISPENSED'] } },
+        include: {
+          patient: { select: { mrn: true, firstName: true, lastName: true } },
+          items: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+      }),
       prisma.medicationAdministration.findMany({
         where: { patient: { hospitalId } },
         include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
         orderBy: { administeredAt: 'desc' },
+        take: 10,
+      }),
+      prisma.emergencyCase.findMany({
+        where: { branch: { hospitalId }, status: 'ACTIVE' },
+        include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
+        orderBy: { arrivedAt: 'desc' },
         take: 8,
       }),
-      prisma.emergencyCase.findMany({ where: { branch: { hospitalId }, status: 'ACTIVE' }, take: 8 }),
-      prisma.icuObservation.findMany({ where: { admission: { branch: { hospitalId } }, alertFlag: true }, take: 8 }),
-      prisma.departmentRecord.findMany({
-        where: { branch: { hospitalId }, moduleSlug: { in: ['nursing-management', 'vital-signs'] }, status: 'ACTIVE' },
-        orderBy: { createdAt: 'desc' },
+      prisma.icuObservation.findMany({
+        where: { admission: { branch: { hospitalId } }, alertFlag: true },
+        include: { admission: { include: { patient: { select: { mrn: true, firstName: true, lastName: true } } } } },
+        orderBy: { recordedAt: 'desc' },
         take: 8,
+      }),
+      prisma.departmentRecord.findMany({
+        where: { branch: { hospitalId }, moduleSlug: { in: ['nurse-tasks', 'nursing-management', 'vital-signs'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
       }),
       prisma.vitalSigns.findMany({
         where: { patient: { hospitalId } },
         include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
         orderBy: { recordedAt: 'desc' },
-        take: 8,
+        take: 12,
       }),
       prisma.treatmentPlan.findMany({
         where: { patient: { hospitalId }, status: 'ACTIVE' },
@@ -319,9 +359,32 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
           doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 8,
+        take: 10,
+      }),
+      prisma.auditLog.findMany({
+        where: { action: { in: ['VITALS_RECORDED', 'ABNORMAL_VITAL_ALERT', 'MEDICATION_ADMINISTERED', 'NURSING_TASK_COMPLETED', 'NURSE_HANDOVER'] } },
+        include: { user: { select: { firstName: true, lastName: true, role: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
       }),
     ]);
+
+    const totalOccupiedBeds = wards.reduce((sum, w) => sum + w.beds.filter((b) => b.status === 'OCCUPIED').length, 0);
+    const totalAvailableBeds = wards.reduce((sum, w) => sum + w.beds.filter((b) => b.status === 'AVAILABLE').length, 0);
+    const pendingTasksList = nurseTasksAll.filter((t) => ['ACTIVE', 'PENDING', 'IN_PROGRESS', 'DELAYED'].includes(t.status));
+    const completedTasksCount = nurseTasksAll.filter((t) => t.status === 'COMPLETED').length;
+    const sixHoursAgo = Date.now() - 6 * 3600 * 1000;
+    const pendingVitalRecordings = activeAdmissions.filter((adm) => {
+      const latest = adm.patient?.vitalSigns?.[0];
+      return !latest || new Date(latest.recordedAt).getTime() < sixHoursAgo;
+    }).length;
+    const abnormalVitalsCount = recentVitals.filter(
+      (v) => (v.spo2 && v.spo2 < 92) || (v.bpSystolic && (v.bpSystolic >= 160 || v.bpSystolic <= 85)) || (v.temperature && Number(v.temperature) >= 38.4),
+    ).length;
+
+    const currentWardName = activeAdmissions[0]?.bed?.ward?.name || wards[0]?.name || 'General & Critical Ward';
+    const medicationTasksDue = pendingPrescriptions.reduce((sum, rx) => sum + Math.max(rx.items?.length || 1, 1), 0);
+    const nurseNotifs = notifications.filter((n) => !n.role || n.role === 'NURSE' || n.severity === 'CRITICAL');
 
     return res.status(200).json({
       success: true,
@@ -329,10 +392,20 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
         portalKey,
         metrics: {
           assignedPatients: activeAdmissions.length,
+          totalAssignedPatients: activeAdmissions.length,
           assignedWards: wards.length,
-          pendingMedicationTasks: pendingPrescriptions,
-          patientVitalAlerts: emergencyAlerts.length + icuAlerts.length,
-          nursingTasks: nursingRecords.length,
+          currentWard: currentWardName,
+          occupiedBeds: totalOccupiedBeds,
+          availableBeds: totalAvailableBeds,
+          pendingMedicationTasks: medicationTasksDue,
+          medicationTasksDue,
+          pendingNursingTasks: pendingTasksList.length,
+          completedNursingTasks: completedTasksCount,
+          patientVitalAlerts: emergencyAlerts.length + icuAlerts.length + abnormalVitalsCount,
+          patientsRequiringAttention: emergencyAlerts.length + icuAlerts.length + abnormalVitalsCount,
+          pendingVitalRecordings,
+          doctorInstructionsCount: doctorInstructions.length,
+          nursingTasks: pendingTasksList.length,
           shiftInfo: nurseProfile?.shiftPattern || 'DAY',
         },
         shiftDetails: {
@@ -352,10 +425,27 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
           availableBeds: w.beds.filter((b) => b.status === 'AVAILABLE').length,
         })),
         recentMedications: recentMeds,
-        nursingRecords,
+        medSchedule: pendingPrescriptions.flatMap((rx) =>
+          (rx.items?.length ? rx.items : [{ medicineName: 'Active Order', dosage: 'As ordered', frequency: 'BID' }]).map((item, idx) => ({
+            id: `${rx.id}-${idx}`,
+            rxNumber: rx.rxNumber,
+            patientName: `${rx.patient?.firstName || ''} ${rx.patient?.lastName || ''}`.trim(),
+            mrn: rx.patient?.mrn,
+            medicineName: item.medicineName,
+            dosage: item.dosage,
+            frequency: item.frequency,
+          })),
+        ),
+        nursingRecords: pendingTasksList.slice(0, 8),
+        nursingSchedule: pendingTasksList.slice(0, 8),
         vitalSigns: recentVitals,
         doctorInstructions,
-        notifications,
+        alerts: [
+          ...emergencyAlerts.map((e) => ({ id: e.id, type: 'EMERGENCY', title: `${e.triageLevel}: ${e.chiefComplaint}`, patient: e.patient ? `${e.patient.firstName} ${e.patient.lastName}` : e.walkInName || 'ER Intake', at: e.arrivedAt })),
+          ...icuAlerts.map((i) => ({ id: i.id, type: 'ICU_ALERT', title: i.nursingNotes || `ICU Vital Alert (SpO2 ${i.spo2 ?? '-'}%)`, patient: i.admission?.patient ? `${i.admission.patient.firstName} ${i.admission.patient.lastName}` : '-', at: i.recordedAt })),
+        ],
+        recentActivity: nurseAuditActivity,
+        notifications: nurseNotifs,
       },
     });
   }

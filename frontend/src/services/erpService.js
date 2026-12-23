@@ -177,6 +177,64 @@ export const erpService = {
     return apiRequest(`/reception/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
   },
 
+  // Phase 8 Nurse Portal APIs
+  listNursePatients: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/nurse/patients${query ? `?${query}` : ''}`).then((r) => r.data.patients);
+  },
+  getNursePatientChart: (id) => apiRequest(`/nurse/patients/${id}`).then((r) => r.data.patient),
+  getNursePatientVitals: (patientId) => apiRequest(`/nurse/vitals/${patientId}`).then((r) => r.data),
+  recordNurseVitals: (data) => apiRequest('/nurse/vitals', { method: 'POST', body: JSON.stringify(data) }),
+  listNurseMedications: (admissionId = '') =>
+    apiRequest(`/nurse/medications${admissionId ? `?admissionId=${encodeURIComponent(admissionId)}` : ''}`).then((r) => r.data),
+  administerNurseMedication: (data) => apiRequest('/nurse/medications/administer', { method: 'POST', body: JSON.stringify(data) }),
+  listNurseCarePlans: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/nurse/care-plans${query ? `?${query}` : ''}`).then((r) => r.data.carePlans);
+  },
+  createNurseCarePlan: (data) => apiRequest('/nurse/care-plans', { method: 'POST', body: JSON.stringify(data) }),
+  updateNurseCarePlan: (id, data) => apiRequest(`/nurse/care-plans/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listNurseDoctorInstructions: () => apiRequest('/nurse/instructions').then((r) => r.data.instructions),
+  acknowledgeNurseInstruction: (id, data) =>
+    apiRequest(`/nurse/instructions/${id}/acknowledge`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getNurseWardsOverview: () => apiRequest('/nurse/wards').then((r) => r.data),
+  listNurseTasks: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/nurse/tasks${query ? `?${query}` : ''}`).then((r) => r.data.tasks);
+  },
+  createNurseTask: (data) => apiRequest('/nurse/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  updateNurseTask: (id, data) => apiRequest(`/nurse/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listNurseShiftHandovers: () => apiRequest('/nurse/handovers').then((r) => r.data),
+  createNurseShiftHandover: (data) => apiRequest('/nurse/handovers', { method: 'POST', body: JSON.stringify(data) }),
+  listNurseEmergencyAlerts: () => apiRequest('/nurse/emergencies').then((r) => r.data),
+  escalateNurseEmergency: (id, data) => apiRequest(`/nurse/emergencies/${id}/escalate`, { method: 'POST', body: JSON.stringify(data) }),
+  listNurseAdmissionsSupport: () => apiRequest('/nurse/admissions').then((r) => r.data.admissions),
+  recordNurseAdmissionAssessment: (id, data) =>
+    apiRequest(`/nurse/admissions/${id}/assessment`, { method: 'POST', body: JSON.stringify(data) }),
+  updateNurseDischargePrep: (id, data) =>
+    apiRequest(`/nurse/admissions/${id}/discharge-prep`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listNurseNotifications: () => apiRequest('/nurse/notifications').then((r) => r.data.notifications),
+  getNurseReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/nurse/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+
   listBloodBank: () => apiRequest('/blood-bank/units').then((r) => r.data.units),
   listAmbulanceFleet: () => apiRequest('/ambulance/fleet').then((r) => r.data),
   listOperationTheatres: () => apiRequest('/operation-theatre/schedule').then((r) => r.data),

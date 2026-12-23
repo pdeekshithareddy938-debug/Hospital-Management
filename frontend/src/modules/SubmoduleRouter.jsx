@@ -29,6 +29,16 @@ import { ReceptionRegistrationSearchModule } from './reception/ReceptionRegistra
 import { ReceptionAppointmentsCheckInModule } from './reception/ReceptionAppointmentsCheckInModule';
 import { ReceptionQueueDisplayModule } from './reception/ReceptionQueueDisplayModule';
 import { ReceptionAdmissionsModule, ReceptionEmergencyModule, ReceptionDoctorReportsModule } from './reception/ReceptionOperationsModules';
+import { NursePatientAssessmentModule } from './nurse/NursePatientAssessmentModule';
+import { NurseVitalsModule, NurseMedicationAdminModule } from './nurse/NurseVitalsMarModules';
+import { NurseCarePlansModule, NurseDoctorInstructionsModule, NurseTasksScheduleModule } from './nurse/NurseCarePlansInstructionsModules';
+import {
+  NurseWardBedOverviewModule,
+  NurseShiftHandoverModule,
+  NurseEmergencyAlertsModule,
+  NurseNotificationsModule,
+  NurseReportsModule,
+} from './nurse/NurseWardShiftReportsModules';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -74,6 +84,20 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
   if (submoduleSlug === 'reception-emergency') return <ReceptionEmergencyModule />;
   if (submoduleSlug === 'reception-doctors') return <ReceptionDoctorReportsModule mode="doctors" />;
   if (submoduleSlug === 'reception-reports') return <ReceptionDoctorReportsModule mode="reports" />;
+
+  // Phase 8 Dedicated Nurse Portal Submodules
+  if (submoduleSlug === 'nurse-patients') return <NursePatientAssessmentModule mode="patients" />;
+  if (submoduleSlug === 'nurse-vitals') return <NurseVitalsModule />;
+  if (submoduleSlug === 'nurse-medications') return <NurseMedicationAdminModule />;
+  if (submoduleSlug === 'nurse-care-plans') return <NurseCarePlansModule />;
+  if (submoduleSlug === 'nurse-instructions') return <NurseDoctorInstructionsModule />;
+  if (submoduleSlug === 'nurse-wards') return <NurseWardBedOverviewModule />;
+  if (submoduleSlug === 'nurse-tasks') return <NurseTasksScheduleModule />;
+  if (submoduleSlug === 'nurse-handovers') return <NurseShiftHandoverModule />;
+  if (submoduleSlug === 'nurse-emergencies') return <NurseEmergencyAlertsModule />;
+  if (submoduleSlug === 'nurse-admission-discharge') return <NursePatientAssessmentModule mode="discharge-support" />;
+  if (submoduleSlug === 'nurse-notifications') return <NurseNotificationsModule />;
+  if (submoduleSlug === 'nurse-reports') return <NurseReportsModule />;
 
   switch (submodule.engine) {
     case 'portal-dashboard':

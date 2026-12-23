@@ -8,6 +8,7 @@ import clinicalRoutes from './clinicalRoutes.js';
 import diagnosticsPharmacyRoutes from './diagnosticsPharmacyRoutes.js';
 import financeRoutes from './financeRoutes.js';
 import operationsRoutes from './operationsRoutes.js';
+import nurseRoutes from './nurseRoutes.js';
 import receptionRoutes from './receptionRoutes.js';
 
 const router = Router();
@@ -33,6 +34,7 @@ router.use('/', clinicalRoutes);
 router.use('/', diagnosticsPharmacyRoutes);
 router.use('/billing', financeRoutes);
 router.use('/reception', receptionRoutes);
+router.use('/nurse', nurseRoutes);
 router.use('/', operationsRoutes);
 
 export default router;

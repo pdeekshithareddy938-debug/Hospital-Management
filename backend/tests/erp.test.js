@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { hashPassword, verifyPassword } from '../src/utils/password.js';
 import { generateOpaqueToken, hashOpaqueToken, signAccessToken, verifyAccessToken } from '../src/utils/jwt.js';
 import { ALL_ROLES, PORTAL_LOGIN_CONFIG, ROLE_PERMISSIONS, USER_ROLES, hasPermission } from '../src/config/roles.js';
+import { evaluateVitalAlerts, parseVitalMetadata } from '../src/controllers/nurseController.js';
 
 test('All 23 hospital roles have explicit RBAC permission definitions', () => {
   assert.equal(ALL_ROLES.length, 23);
@@ -67,4 +68,27 @@ test('Password hashing, opaque refresh tokens, and JWT tenant claims roundtrip',
   assert.equal(decoded.username, 'dr.elena');
   assert.equal(decoded.role, USER_ROLES.DOCTOR);
   assert.equal(decoded.jti, tokenId);
+});
+
+test('Nurse portal permissions restrict prescribing and billing while permitting MAR and vitals', () => {
+  assert.equal(hasPermission(USER_ROLES.NURSE, 'ipd:nursing'), true);
+  assert.equal(hasPermission(USER_ROLES.NURSE, 'mar:administer'), true);
+  assert.equal(hasPermission(USER_ROLES.NURSE, 'icu:monitor'), true);
+  assert.equal(hasPermission(USER_ROLES.NURSE, 'prescriptions:write'), false);
+  assert.equal(hasPermission(USER_ROLES.NURSE, 'billing:manage'), false);
+});
+
+test('Nurse vital sign threshold analyzer flags abnormal readings accurately without auto-diagnosing', () => {
+  const normal = evaluateVitalAlerts({ bpSystolic: 118, bpDiastolic: 76, heartRate: 74, temperature: 36.8, respiratoryRate: 16, spo2: 98, bloodGlucose: 110 });
+  assert.equal(normal.isAbnormal, false);
+  assert.equal(normal.alerts.length, 0);
+
+  const abnormal = evaluateVitalAlerts({ bpSystolic: 174, heartRate: 132, spo2: 88, temperature: 39.2 });
+  assert.equal(abnormal.isAbnormal, true);
+  assert.equal(abnormal.alerts.length, 4);
+
+  const meta = parseVitalMetadata(JSON.stringify({ clinicalNotes: 'Resting', heightCm: 170, bloodGlucose: 115 }));
+  assert.equal(meta.heightCm, 170);
+  assert.equal(meta.bloodGlucose, 115);
+  assert.equal(meta.clinicalNotes, 'Resting');
 });

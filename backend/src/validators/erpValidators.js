@@ -377,3 +377,98 @@ export const updateHospitalSettingsSchema = z.object({
   }),
   settings: z.record(z.string()).optional(),
 });
+
+// Phase 8: Nurse Portal Validators
+export const nurseVitalSchema = z.object({
+  patientId: z.string().uuid(),
+  admissionId: z.string().uuid().optional().nullable(),
+  bpSystolic: z.coerce.number().int().min(40).max(300).optional().nullable(),
+  bpDiastolic: z.coerce.number().int().min(20).max(200).optional().nullable(),
+  heartRate: z.coerce.number().int().min(20).max(260).optional().nullable(),
+  temperature: z.coerce.number().min(30).max(45).optional().nullable(),
+  respiratoryRate: z.coerce.number().int().min(4).max(70).optional().nullable(),
+  spo2: z.coerce.number().int().min(40).max(100).optional().nullable(),
+  heightCm: z.coerce.number().min(25).max(260).optional().nullable(),
+  weightKg: z.coerce.number().min(0.5).max(400).optional().nullable(),
+  bloodGlucose: z.coerce.number().min(15).max(1200).optional().nullable(),
+  notes: z.string().trim().max(1500).optional().nullable(),
+});
+
+export const nurseMedicationAdminSchema = z.object({
+  admissionId: z.string().uuid(),
+  patientId: z.string().uuid().optional(),
+  prescriptionItemId: z.string().uuid().optional().nullable(),
+  medicineName: z.string().trim().min(1),
+  doseGiven: z.string().trim().min(1),
+  route: z.string().trim().min(1).default('ORAL'),
+  status: z.enum(['ADMINISTERED', 'MISSED', 'DELAYED', 'HELD']).default('ADMINISTERED'),
+  reason: z.string().trim().max(500).optional().nullable(),
+  notes: z.string().trim().max(1000).optional().nullable(),
+  correctionOfId: z.string().uuid().optional().nullable(),
+});
+
+export const nurseCarePlanSchema = z.object({
+  patientId: z.string().uuid(),
+  admissionId: z.string().uuid().optional().nullable(),
+  title: z.string().trim().min(3),
+  careRequirements: z.string().trim().min(3),
+  interventions: z.string().trim().min(3),
+  schedule: z.string().trim().min(2),
+  observations: z.string().trim().optional().nullable(),
+  progressNotes: z.string().trim().optional().nullable(),
+  status: z.enum(['ACTIVE', 'COMPLETED', 'ON_HOLD']).default('ACTIVE'),
+});
+
+export const nurseInstructionAckSchema = z.object({
+  action: z.enum(['ACKNOWLEDGE', 'IN_PROGRESS', 'COMPLETED', 'CLARIFICATION_REQUIRED']),
+  observations: z.string().trim().max(1000).optional().nullable(),
+});
+
+export const nurseTaskSchema = z.object({
+  patientId: z.string().uuid().optional().nullable(),
+  admissionId: z.string().uuid().optional().nullable(),
+  wardId: z.string().uuid().optional().nullable(),
+  title: z.string().trim().min(3),
+  description: z.string().trim().optional().nullable(),
+  priority: z.enum(['LOW', 'ROUTINE', 'URGENT', 'STAT']).default('ROUTINE'),
+  dueAt: z.string().trim().optional().nullable(),
+  status: z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED', 'DELAYED', 'CANCELLED']).default('PENDING'),
+  completionNotes: z.string().trim().optional().nullable(),
+});
+
+export const nurseShiftHandoverSchema = z.object({
+  shiftType: z.enum(['DAY', 'EVENING', 'NIGHT', 'MORNING', 'ROTATIONAL']).default('DAY'),
+  actionType: z.enum(['SHIFT_START', 'SHIFT_END', 'HANDOVER']).default('HANDOVER'),
+  wardId: z.string().uuid().optional().nullable(),
+  incomingNurseName: z.string().trim().optional().nullable(),
+  sbarSituation: z.string().trim().min(3),
+  sbarBackground: z.string().trim().optional().nullable(),
+  sbarAssessment: z.string().trim().optional().nullable(),
+  sbarRecommendation: z.string().trim().optional().nullable(),
+  pendingMedsSummary: z.string().trim().optional().nullable(),
+  outstandingTasksSummary: z.string().trim().optional().nullable(),
+});
+
+export const nurseEmergencyEscalateSchema = z.object({
+  observations: z.string().trim().min(3),
+  escalateToDoctor: z.boolean().default(true),
+  responseStatus: z.enum(['ASSESSING', 'DOCTOR_NOTIFIED', 'STABILIZING', 'RESOLVED']).default('DOCTOR_NOTIFIED'),
+});
+
+export const nurseAdmissionAssessmentSchema = z.object({
+  assessmentSummary: z.string().trim().min(5),
+  fallRisk: z.enum(['LOW', 'MODERATE', 'HIGH']).default('LOW'),
+  painScore: z.coerce.number().int().min(0).max(10).default(0),
+  orientedStatus: z.string().trim().default('Alert & Oriented x3'),
+});
+
+export const nurseDischargePrepSchema = z.object({
+  checklist: z.array(
+    z.object({
+      item: z.string().trim().min(2),
+      done: z.boolean(),
+    }),
+  ).min(1),
+  nursingCleared: z.boolean().default(false),
+  handoverNotes: z.string().trim().optional().nullable(),
+});

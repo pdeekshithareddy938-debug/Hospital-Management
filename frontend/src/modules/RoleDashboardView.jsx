@@ -30,11 +30,28 @@ const DEMO_ROLE_DATA = {
     notifications: [],
   },
   NURSE: {
-    metrics: { assignedPatients: 6, assignedWards: 3, pendingMedicationTasks: 4, patientVitalAlerts: 1, nursingTasks: 3, shiftInfo: 'DAY' },
+    metrics: {
+      totalAssignedPatients: 6,
+      assignedPatients: 6,
+      currentWard: 'ICU & Critical Care',
+      occupiedBeds: 12,
+      availableBeds: 6,
+      pendingNursingTasks: 4,
+      medicationTasksDue: 5,
+      completedNursingTasks: 9,
+      patientsRequiringAttention: 2,
+      pendingVitalRecordings: 2,
+      doctorInstructionsCount: 3,
+      shiftInfo: 'DAY',
+    },
     shiftDetails: { employeeCode: 'NUR-2001', designation: 'Critical Care Nursing Lead', department: 'ICU & Trauma', shiftPattern: 'DAY' },
     admissions: [],
-    wards: [],
+    wards: [{ name: 'ICU Ward', occupiedBeds: 8, availableBeds: 2 }, { name: 'General Ward A', occupiedBeds: 4, availableBeds: 4 }],
+    medSchedule: [],
     recentMedications: [],
+    nursingSchedule: [],
+    alerts: [],
+    recentActivity: [],
     notifications: [],
   },
   RECEPTION: {
@@ -125,11 +142,16 @@ export function RoleDashboardView({ portalKey }) {
       { label: 'Patient Alerts', value: m.patientAlerts ?? 0 },
     ],
     NURSE: [
-      { label: 'Assigned Patients', value: m.assignedPatients ?? 0 },
-      { label: 'Assigned Wards', value: m.assignedWards ?? 0 },
-      { label: 'Pending Medication Tasks', value: m.pendingMedicationTasks ?? 0 },
-      { label: 'Patient Vital Alerts', value: m.patientVitalAlerts ?? 0 },
-      { label: 'Nursing Tasks', value: m.nursingTasks ?? 0 },
+      { label: 'Assigned Patients', value: m.totalAssignedPatients ?? m.assignedPatients ?? 0 },
+      { label: 'Current Ward', value: m.currentWard || 'General Ward' },
+      { label: 'Occupied Beds', value: m.occupiedBeds ?? 0 },
+      { label: 'Available Beds', value: m.availableBeds ?? 0 },
+      { label: 'Pending Tasks', value: m.pendingNursingTasks ?? m.nursingTasks ?? 0 },
+      { label: 'Medication Tasks Due', value: m.medicationTasksDue ?? m.pendingMedicationTasks ?? 0 },
+      { label: 'Completed Tasks', value: m.completedNursingTasks ?? 0 },
+      { label: 'Attention Required', value: m.patientsRequiringAttention ?? m.patientVitalAlerts ?? 0 },
+      { label: 'Pending Vitals', value: m.pendingVitalRecordings ?? 0 },
+      { label: 'Doctor Instructions', value: m.doctorInstructionsCount ?? 0 },
       { label: 'Active Shift', value: m.shiftInfo || 'DAY' },
     ],
     RECEPTION: [
@@ -471,8 +493,18 @@ export function RoleDashboardView({ portalKey }) {
 
       {portalKey === 'NURSE' && (
         <div className="space-y-6">
+          <div className="flex flex-wrap gap-2">
+            <Link to="/nurse/patients"><Button size="sm">Assigned Patients</Button></Link>
+            <Link to="/nurse/vitals"><Button size="sm" variant="outline">Record Vitals</Button></Link>
+            <Link to="/nurse/medications"><Button size="sm" variant="outline">Medication MAR</Button></Link>
+            <Link to="/nurse/instructions"><Button size="sm" variant="outline">Doctor Instructions</Button></Link>
+            <Link to="/nurse/tasks"><Button size="sm" variant="outline">Nursing Schedule</Button></Link>
+            <Link to="/nurse/handovers"><Button size="sm" variant="outline">Shift Handover</Button></Link>
+            <Link to="/nurse/emergencies"><Button size="sm" variant="danger">Emergency Alerts</Button></Link>
+          </div>
+
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <Card title="Assigned Wards & Inpatients" className="lg:col-span-7">
+            <Card title="Assigned Inpatients & Bedside Status" className="lg:col-span-7">
               {(data?.admissions || []).length === 0 ? (
                 <p className="text-xs text-[#626A73]">No active inpatients currently admitted.</p>
               ) : (
@@ -482,64 +514,87 @@ export function RoleDashboardView({ portalKey }) {
                       <div>
                         <p className="font-semibold">{adm.patient?.firstName} {adm.patient?.lastName} ({adm.patient?.mrn})</p>
                         <p className="text-[11px] text-[#626A73]">
-                          {adm.bed?.ward?.name || 'Ward'} • Bed {adm.bed?.bedNumber || 'Pending'}
+                          {adm.bed?.ward?.name || 'Ward'} • Bed {adm.bed?.bedNumber || 'Pending'} • {adm.admissionDiagnosis || 'Inpatient Care'}
                         </p>
                       </div>
-                      <Badge tone="teal">{adm.status}</Badge>
+                      <div className="flex items-center gap-2">
+                        {adm.patient?.allergies && <Badge tone="rose">Allergy</Badge>}
+                        <Badge tone="teal">{adm.status}</Badge>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
             </Card>
 
-            <Card title="Shift Assignment" className="lg:col-span-5">
-              <div className="space-y-2 text-xs">
+            <Card title="Shift Assignment & Ward Occupancy" className="lg:col-span-5">
+              <div className="mb-4 space-y-1.5 text-xs">
                 <p><span className="font-semibold">Designation:</span> {data?.shiftDetails?.designation || 'Registered Nurse'}</p>
                 <p><span className="font-semibold">Department:</span> {data?.shiftDetails?.department || 'Nursing Care'}</p>
                 <p><span className="font-semibold">Shift Pattern:</span> <Badge tone="brand">{data?.shiftDetails?.shiftPattern || 'DAY'}</Badge></p>
                 <p><span className="font-semibold">Employee Code:</span> {data?.shiftDetails?.employeeCode || '-'}</p>
               </div>
+              {(data?.wards || []).length > 0 && (
+                <div className="h-44 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.wards}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Bar dataKey="occupiedBeds" fill="#0F766E" name="Occupied" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="availableBeds" fill="#38BDF8" name="Available" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </Card>
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Card title="Patient Vitals & Doctor Instructions">
+            <Card title="Today's Nursing Schedule & Patient Alerts">
               <div className="space-y-2 text-xs">
-                {(data?.vitalSigns || []).map((v) => (
-                  <div key={v.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <span>{v.patient?.firstName} {v.patient?.lastName}: BP {v.bpSystolic || '-'}/{v.bpDiastolic || '-'} • SpO2 {v.spo2 || '-'}%</span>
-                    <Badge tone="teal">{v.heartRate || '-'} bpm</Badge>
+                {(data?.alerts || []).map((al) => (
+                  <div key={al.id} className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50/40 px-3 py-2 dark:border-rose-900/40 dark:bg-rose-950/20">
+                    <span>{al.title} — {al.patient}</span>
+                    <Badge tone="rose">{al.type}</Badge>
                   </div>
                 ))}
-                {(data?.doctorInstructions || []).map((tp) => (
-                  <div key={tp.id} className="rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <p className="font-semibold">Dr. {tp.doctor?.user?.firstName} {tp.doctor?.user?.lastName} → {tp.patient?.firstName} {tp.patient?.lastName}</p>
-                    <p className="text-[11px] text-[#626A73]">{tp.title}: {tp.instructions}</p>
-                  </div>
-                ))}
-                {(data?.vitalSigns || []).length === 0 && (data?.doctorInstructions || []).length === 0 && (
-                  <p className="text-[#626A73]">No recent vitals or active doctor orders logged yet.</p>
-                )}
-              </div>
-            </Card>
-
-            <Card title="Medication Administration & Nursing Tasks">
-              <div className="space-y-2 text-xs">
-                {(data?.recentMedications || []).map((mItem) => (
-                  <div key={mItem.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <span>{mItem.medicineName} ({mItem.doseGiven}) • {mItem.patient?.firstName} {mItem.patient?.lastName}</span>
-                    <Badge tone="success">{mItem.status}</Badge>
-                  </div>
-                ))}
-                {(data?.nursingRecords || []).map((nr) => (
+                {(data?.nursingSchedule || data?.nursingRecords || []).map((nr) => (
                   <div key={nr.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
                     <span>{nr.title}</span>
                     <Badge tone="brand">{nr.status}</Badge>
                   </div>
                 ))}
-                {(data?.recentMedications || []).length === 0 && (data?.nursingRecords || []).length === 0 && (
-                  <p className="text-[#626A73]">No pending medication schedules or nursing tasks.</p>
-                )}
+                {(data?.vitalSigns || []).slice(0, 4).map((v) => (
+                  <div key={v.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span>{v.patient?.firstName} {v.patient?.lastName}: BP {v.bpSystolic || '-'}/{v.bpDiastolic || '-'} • SpO2 {v.spo2 || '-'}%</span>
+                    <Badge tone="teal">{v.heartRate || '-'} bpm</Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card title="Medication Administration Schedule & Doctor Orders">
+              <div className="space-y-2 text-xs">
+                {(data?.medSchedule || []).slice(0, 4).map((ms) => (
+                  <div key={ms.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span>{ms.medicineName} ({ms.dosage} · {ms.frequency}) — {ms.patientName}</span>
+                    <Badge tone="amber">Due</Badge>
+                  </div>
+                ))}
+                {(data?.recentMedications || []).slice(0, 4).map((mItem) => (
+                  <div key={mItem.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span>{mItem.medicineName} ({mItem.doseGiven}) • {mItem.patient?.firstName} {mItem.patient?.lastName}</span>
+                    <Badge tone="teal">{mItem.status}</Badge>
+                  </div>
+                ))}
+                {(data?.doctorInstructions || []).slice(0, 4).map((tp) => (
+                  <div key={tp.id} className="rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <p className="font-semibold">Dr. {tp.doctor?.user?.firstName} {tp.doctor?.user?.lastName} → {tp.patient?.firstName} {tp.patient?.lastName}</p>
+                    <p className="text-[11px] text-[#626A73]">{tp.title}: {tp.instructions}</p>
+                  </div>
+                ))}
               </div>
             </Card>
           </div>
