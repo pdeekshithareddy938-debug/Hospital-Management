@@ -10,7 +10,11 @@ import { formatCurrency, formatDateTime } from '../utilities/formatters';
 
 const DEMO_ROLE_DATA = {
   SUPER_ADMIN: {
-    metrics: { totalPatients: 148, totalDoctors: 24, totalNurses: 42, totalStaff: 112, appointments: 36, admissions: 19, availableBeds: 13, occupiedBeds: 27, revenue: 485000, expenses: 192000 },
+    metrics: { totalPatients: 148, totalDoctors: 24, totalNurses: 42, totalEmployees: 112, totalDepartments: 10, todaysAppointments: 18, admissions: 19, availableBeds: 13, occupiedBeds: 27, todaysRevenue: 84200, monthlyRevenue: 485000, pendingPayments: 42000, expenses: 192000 },
+    revenueTrend: [],
+    patientRegistrationTrend: [],
+    appointmentStats: [],
+    wardOccupancy: [],
     departmentPerformance: [
       { id: 'd1', code: 'CARD', name: 'Cardiology', category: 'CLINICAL', staffCount: 14, appointmentCount: 12, wardCount: 2 },
       { id: 'd2', code: 'EMER', name: 'Emergency & Trauma', category: 'CRITICAL', staffCount: 18, appointmentCount: 9, wardCount: 1 },
@@ -97,12 +101,16 @@ export function RoleDashboardView({ portalKey }) {
       { label: 'Total Patients', value: m.totalPatients ?? 0 },
       { label: 'Total Doctors', value: m.totalDoctors ?? 0 },
       { label: 'Total Nurses', value: m.totalNurses ?? 0 },
-      { label: 'Total Staff', value: m.totalStaff ?? 0 },
-      { label: 'Appointments', value: m.appointments ?? 0 },
+      { label: 'Total Employees', value: m.totalEmployees ?? m.totalStaff ?? 0 },
+      { label: 'Total Departments', value: m.totalDepartments ?? 0 },
+      { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },
       { label: 'Active Admissions', value: m.admissions ?? 0 },
       { label: 'Available Beds', value: m.availableBeds ?? 0 },
-      { label: 'Revenue Collected', value: formatCurrency(m.revenue || 0) },
-      { label: 'Expenses Recorded', value: formatCurrency(m.expenses || 0) },
+      { label: 'Occupied Beds', value: m.occupiedBeds ?? 0 },
+      { label: "Today's Revenue", value: formatCurrency(m.todaysRevenue || 0) },
+      { label: 'Monthly Revenue', value: formatCurrency(m.monthlyRevenue || m.revenue || 0) },
+      { label: 'Pending Payments', value: formatCurrency(m.pendingPayments || 0) },
+      { label: 'Hospital Expenses', value: formatCurrency(m.expenses || 0) },
     ],
     DOCTOR: [
       { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },
@@ -277,7 +285,55 @@ export function RoleDashboardView({ portalKey }) {
 
       {/* Role-Tailored Data Panels */}
       {portalKey === 'SUPER_ADMIN' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card title="6-Month Revenue vs Expenses" className="lg:col-span-6">
+              {(data?.revenueTrend || []).length === 0 ? (
+                <p className="py-10 text-center text-xs text-[#626A73]">No revenue trend data yet.</p>
+              ) : (
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.revenueTrend}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E8EAED" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="revenue" name="Revenue" fill="#0F766E" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="expenses" name="Expenses" fill="#D97706" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+
+            <Card title="Patient Registrations & Bed Occupancy" className="lg:col-span-6">
+              <div className="space-y-4">
+                {(data?.patientRegistrationTrend || []).length > 0 && (
+                  <div className="h-36 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.patientRegistrationTrend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E8EAED" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                        <Tooltip />
+                        <Bar dataKey="registrations" name="New Patients" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {(data?.appointmentStats || []).map((st) => (
+                    <Badge key={st.status} tone="brand">{st.status}: {st.count}</Badge>
+                  ))}
+                  {(data?.wardOccupancy || []).map((w) => (
+                    <Badge key={w.name} tone="teal">{w.name}: {w.occupied} occ / {w.available} avail</Badge>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Card title="Department Performance" className="lg:col-span-6">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -319,6 +375,7 @@ export function RoleDashboardView({ portalKey }) {
               )}
             </div>
           </Card>
+          </div>
         </div>
       )}
 

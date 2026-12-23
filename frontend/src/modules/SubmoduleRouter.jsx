@@ -19,7 +19,14 @@ import {
 } from './AdminAiReportsModule';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import { UserManagementModule } from './UserManagementModule';
+import { StaffManagementModule } from './superadmin/StaffManagementModule';
+import { DepartmentManagementModule } from './superadmin/DepartmentManagementModule';
+import { WardBedAdminModule } from './superadmin/WardBedAdminModule';
+import { PharmacyInventoryAdminModule } from './superadmin/PharmacyInventoryAdminModule';
+import { LabAdminOverviewModule, FinanceAdminOverviewModule } from './superadmin/LabFinanceAdminModules';
+import { AdminReportsModule, NotificationsAuditModule, HospitalSettingsModule } from './superadmin/ReportsAuditSettingsModules';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
+import { USER_ROLES } from '../utilities/roles';
 
 export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}) {
   const { portalId: paramPortalId, submoduleSlug: paramSlug } = useParams();
@@ -27,6 +34,7 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
   const submoduleSlug = submoduleSlugOverride || paramSlug;
   const { user } = useAuth();
   const { portal, submodule } = getSubmodule(portalId, submoduleSlug);
+  const isSuperAdmin = user?.role === USER_ROLES.SUPER_ADMIN || user?.role === USER_ROLES.HOSPITAL_ADMIN;
 
   if (!hasRoleAccess(user?.role, portal.allowedRoles)) {
     return <UnauthorizedPage />;
@@ -34,6 +42,20 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
 
   if (submodule.slug === 'user-management') {
     return <UserManagementModule />;
+  }
+  if (isSuperAdmin) {
+    if (submodule.slug === 'staff-management') return <StaffManagementModule />;
+    if (submodule.slug === 'department-management') return <DepartmentManagementModule />;
+    if (submodule.slug === 'ward-management') return <WardBedAdminModule view="wards" />;
+    if (submodule.slug === 'bed-allocation') return <WardBedAdminModule view="beds" />;
+    if (submodule.slug === 'medicine-dispensing') return <PharmacyInventoryAdminModule defaultTab="pharmacy" />;
+    if (submodule.slug === 'inventory-management') return <PharmacyInventoryAdminModule defaultTab="inventory" />;
+    if (submodule.slug === 'laboratory-management') return <LabAdminOverviewModule />;
+    if (submodule.slug === 'patient-billing') return <FinanceAdminOverviewModule />;
+    if (submodule.slug === 'automated-reports') return <AdminReportsModule />;
+    if (submodule.slug === 'notification-management') return <NotificationsAuditModule defaultTab="notifications" />;
+    if (submodule.slug === 'audit-logs') return <NotificationsAuditModule defaultTab="audit" />;
+    if (submodule.slug === 'system-settings') return <HospitalSettingsModule />;
   }
 
   switch (submodule.engine) {

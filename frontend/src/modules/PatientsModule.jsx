@@ -9,6 +9,9 @@ export function PatientsModule() {
   const { addToast } = useToast();
   const [patients, setPatients] = useState([]);
   const [query, setQuery] = useState('');
+  const [genderFilter, setGenderFilter] = useState('');
+  const [consentFilter, setConsentFilter] = useState('');
+  const [editTarget, setEditTarget] = useState(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -73,6 +76,29 @@ export function PatientsModule() {
     }
   };
 
+  const handleEditSave = async (e) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSaving(true);
+    try {
+      await erpService.updatePatient(editTarget.id, {
+        firstName: editTarget.firstName,
+        lastName: editTarget.lastName,
+        phone: editTarget.phone,
+        bloodGroup: editTarget.bloodGroup || null,
+        allergies: editTarget.allergies || null,
+        consentSigned: Boolean(editTarget.consentSigned),
+      });
+      addToast({ title: 'Patient Updated', message: `Saved ${editTarget.mrn}.`, tone: 'success' });
+      setEditTarget(null);
+      await load(query);
+    } catch (err) {
+      addToast({ title: 'Update Failed', message: err.message, tone: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -102,6 +128,17 @@ export function PatientsModule() {
           <Button variant="outline" onClick={() => load(query)}>
             Search
           </Button>
+          <select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)} className="h-10 rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+            <option value="">All Genders</option>
+            <option value="FEMALE">Female</option>
+            <option value="MALE">Male</option>
+            <option value="OTHER">Other</option>
+          </select>
+          <select value={consentFilter} onChange={(e) => setConsentFilter(e.target.value)} className="h-10 rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+            <option value="">All Status</option>
+            <option value="signed">Consent Signed</option>
+            <option value="pending">Pending Consent</option>
+          </select>
         </div>
 
         {loading ? (
@@ -121,7 +158,14 @@ export function PatientsModule() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8EAED] dark:divide-slate-800">
-                {patients.map((p) => (
+                {patients
+                  .filter((p) => {
+                    if (genderFilter && p.gender !== genderFilter) return false;
+                    if (consentFilter === 'signed' && !p.consentSigned) return false;
+                    if (consentFilter === 'pending' && p.consentSigned) return false;
+                    return true;
+                  })
+                  .map((p) => (
                   <tr key={p.id} className="hover:bg-[#F7F8FA] dark:hover:bg-slate-800/40">
                     <td className="px-4 py-3 font-mono font-semibold text-[#2563EB]">{p.mrn}</td>
                     <td className="px-4 py-3 font-medium">
@@ -136,9 +180,14 @@ export function PatientsModule() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3">
-                      <Button size="sm" variant="outline" onClick={() => openChart(p.id)}>
-                        Unified Chart
-                      </Button>
+                      <div className="flex gap-1.5">
+                        <Button size="sm" variant="outline" onClick={() => openChart(p.id)}>
+                          Unified Chart
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setEditTarget({ ...p })}>
+                          Edit
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -200,10 +249,14 @@ export function PatientsModule() {
             </div>
             <p>DOB: {formatDateOnly(selectedPatient.dateOfBirth)} • Blood: {selectedPatient.bloodGroup || '—'}</p>
             <p>Allergies: {selectedPatient.allergies || 'None'} • History: {selectedPatient.existingDiseases || 'None'}</p>
-            <div className="grid grid-cols-3 gap-2 pt-2 text-center">
+            <div className="grid grid-cols-4 gap-2 pt-2 text-center">
               <div className="rounded-lg border p-2 dark:border-slate-700">
                 <p className="font-bold text-base">{selectedPatient.appointments?.length || 0}</p>
                 <p className="text-[10px] text-[#626A73]">Appointments</p>
+              </div>
+              <div className="rounded-lg border p-2 dark:border-slate-700">
+                <p className="font-bold text-base">{selectedPatient.admissions?.length || 0}</p>
+                <p className="text-[10px] text-[#626A73]">Admissions</p>
               </div>
               <div className="rounded-lg border p-2 dark:border-slate-700">
                 <p className="font-bold text-base">{selectedPatient.labOrders?.length || 0}</p>
@@ -214,7 +267,41 @@ export function PatientsModule() {
                 <p className="text-[10px] text-[#626A73]">Invoices</p>
               </div>
             </div>
+            {(selectedPatient.admissions || []).length > 0 && (
+              <div className="rounded-lg border border-[#E8EAED] p-2.5 dark:border-slate-800">
+                <p className="font-semibold">Recent Admissions & Discharges</p>
+                {selectedPatient.admissions.slice(0, 3).map((adm) => (
+                  <p key={adm.id} className="text-[11px] text-[#626A73]">
+                    {adm.admissionNo} • Bed {adm.bed?.bedNumber || '-'} • {adm.status}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Update Permitted Patient Details">
+        {editTarget && (
+          <form onSubmit={handleEditSave} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="First Name" value={editTarget.firstName} onChange={(e) => setEditTarget((p) => ({ ...p, firstName: e.target.value }))} required />
+              <Input label="Last Name" value={editTarget.lastName} onChange={(e) => setEditTarget((p) => ({ ...p, lastName: e.target.value }))} required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Phone" value={editTarget.phone} onChange={(e) => setEditTarget((p) => ({ ...p, phone: e.target.value }))} required />
+              <Input label="Blood Group" value={editTarget.bloodGroup || ''} onChange={(e) => setEditTarget((p) => ({ ...p, bloodGroup: e.target.value }))} />
+            </div>
+            <Input label="Allergies" value={editTarget.allergies || ''} onChange={(e) => setEditTarget((p) => ({ ...p, allergies: e.target.value }))} />
+            <label className="inline-flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={Boolean(editTarget.consentSigned)} onChange={(e) => setEditTarget((p) => ({ ...p, consentSigned: e.target.checked }))} />
+              Consent Form Signed
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setEditTarget(null)}>Cancel</Button>
+              <Button type="submit" size="sm" loading={saving}>Save Changes</Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

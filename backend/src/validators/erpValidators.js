@@ -227,3 +227,132 @@ export const createModuleRecordSchema = z.object({
 });
 
 export const updateModuleRecordSchema = createModuleRecordSchema.partial();
+
+export const createStaffSchema = z.object({
+  firstName: z.string().trim().min(2),
+  lastName: z.string().trim().min(2),
+  email: z.string().trim().email(),
+  username: z.string().trim().min(3).max(40).optional(),
+  phone: z.string().trim().optional(),
+  role: z.string().trim().min(2),
+  branchId: z.string().uuid().optional().nullable(),
+  password: z.string().min(8),
+  departmentId: z.string().uuid().optional().nullable(),
+  specializationId: z.string().uuid().optional().nullable(),
+  specialization: z.string().trim().optional().nullable(),
+  designation: z.string().trim().min(2),
+  qualification: z.string().trim().optional().nullable(),
+  licenseNumber: z.string().trim().optional().nullable(),
+  consultationFee: z.coerce.number().nonnegative().optional().nullable(),
+  shiftPattern: z.enum(['DAY', 'EVENING', 'NIGHT']).optional(),
+  isAvailable: z.boolean().optional(),
+  baseSalary: z.coerce.number().nonnegative().optional(),
+});
+
+export const updateStaffSchema = createStaffSchema.omit({ email: true, password: true }).partial();
+
+export const updateDepartmentSchema = z.object({
+  name: z.string().trim().min(2).optional(),
+  category: z.string().trim().optional(),
+  floor: z.string().trim().optional().nullable(),
+  description: z.string().trim().optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+
+export const createSpecializationSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  departmentId: z.string().uuid().optional().nullable(),
+  description: z.string().trim().optional().nullable(),
+});
+
+export const createWardSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  wardType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU', 'EMERGENCY']),
+  floor: z.string().trim().min(1),
+  departmentId: z.string().uuid().optional().nullable(),
+});
+
+export const createRoomSchema = z.object({
+  wardId: z.string().uuid(),
+  roomNumber: z.string().trim().min(1),
+  roomType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU', 'EMERGENCY']),
+  floor: z.string().trim().optional().nullable(),
+});
+
+export const createBedSchema = z.object({
+  wardId: z.string().uuid(),
+  roomId: z.string().uuid().optional().nullable(),
+  bedNumber: z.string().trim().min(1),
+  bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU', 'EMERGENCY']),
+  dailyRate: z.coerce.number().nonnegative(),
+  status: z.enum(['AVAILABLE', 'OCCUPIED', 'RESERVED', 'CLEANING', 'MAINTENANCE']).optional(),
+});
+
+export const updateBedSchema = createBedSchema.omit({ wardId: true }).partial();
+
+export const createInventoryItemSchema = z.object({
+  itemCode: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  category: z.string().trim().min(2),
+  stockQty: z.coerce.number().int().nonnegative(),
+  reorderLevel: z.coerce.number().int().nonnegative().optional(),
+  unitCost: z.coerce.number().nonnegative(),
+});
+
+export const createStockMovementSchema = z.object({
+  inventoryItemId: z.string().uuid(),
+  movementType: z.enum(['IN', 'OUT', 'TRANSFER', 'ADJUSTMENT']),
+  quantity: z.coerce.number().int().positive(),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const createSupplierSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  contactName: z.string().trim().optional().nullable(),
+  phone: z.string().trim().optional().nullable(),
+  email: z.string().trim().email().optional().nullable(),
+  address: z.string().trim().optional().nullable(),
+});
+
+export const createPurchaseOrderSchema = z.object({
+  supplierId: z.string().uuid().optional().nullable(),
+  vendorName: z.string().trim().min(2),
+  itemsSummary: z.string().trim().min(2),
+  totalValue: z.coerce.number().positive(),
+});
+
+export const createLabCatalogSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  category: z.string().trim().min(2),
+  referenceRange: z.string().trim().min(1),
+  unit: z.string().trim().min(1),
+  price: z.coerce.number().nonnegative(),
+});
+
+export const createNotificationSchema = z.object({
+  title: z.string().trim().min(2),
+  message: z.string().trim().min(2),
+  category: z.string().trim().optional(),
+  role: z.string().trim().optional().nullable(),
+});
+
+export const updateHospitalSettingsSchema = z.object({
+  hospital: z.object({
+    name: z.string().trim().min(2),
+    tagline: z.string().trim().optional().nullable(),
+    registrationNo: z.string().trim().optional().nullable(),
+    abdmFacilityId: z.string().trim().optional().nullable(),
+    phone: z.string().trim().min(5),
+    emergencyPhone: z.string().trim().min(5),
+    email: z.string().trim().email(),
+    website: z.string().trim().optional().nullable(),
+    address: z.string().trim().min(4),
+    primaryColor: z.string().trim().optional(),
+    accentColor: z.string().trim().optional(),
+  }),
+  settings: z.record(z.string()).optional(),
+});

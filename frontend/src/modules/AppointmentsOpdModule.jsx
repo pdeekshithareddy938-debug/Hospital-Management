@@ -13,6 +13,11 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
   const [meta, setMeta] = useState({ doctors: [], departments: [] });
   const [openApt, setOpenApt] = useState(false);
   const [openOpd, setOpenOpd] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
+  const [doctorFilter, setDoctorFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
   const [aptForm, setAptForm] = useState({ patientId: '', doctorId: '', departmentId: '', scheduledAt: '', reason: '' });
   const [opdForm, setOpdForm] = useState({ appointmentId: '', patientId: '', doctorId: '', bp: '120/80', temp: '98.6', diagnosis: '', treatmentPlan: '' });
 
@@ -112,7 +117,45 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
         </div>
       </div>
 
+      <Card title="Doctor Availability Snapshot">
+        <div className="flex flex-wrap gap-2 text-xs">
+          {(meta.doctors || []).map((d) => (
+            <Badge key={d.id} tone={d.isAvailable !== false ? 'success' : 'amber'}>
+              Dr. {d.user?.firstName} {d.user?.lastName} ({d.department?.name || 'OPD'}) • {d.isAvailable !== false ? 'Available' : 'Unavailable'}
+            </Badge>
+          ))}
+        </div>
+      </Card>
+
       <Card title="Live Appointment & Token Queue">
+        <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
+          <input
+            type="text"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search patient, MRN, apt #..."
+            className="h-9 rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+          />
+          <select value={doctorFilter} onChange={(e) => setDoctorFilter(e.target.value)} className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+            <option value="">All Doctors</option>
+            {(meta.doctors || []).map((d) => <option key={d.id} value={d.id}>Dr. {d.user?.firstName} {d.user?.lastName}</option>)}
+          </select>
+          <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+            <option value="">All Departments</option>
+            {(meta.departments || []).map((dp) => <option key={dp.id} value={dp.id}>{dp.name}</option>)}
+          </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+            <option value="">All Statuses</option>
+            {['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED', 'CANCELLED'].map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+          />
+        </div>
+
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-[#E8EAED] text-left text-xs dark:divide-slate-800">
             <thead className="bg-[#F7F8FA] dark:bg-slate-800/60">
@@ -127,7 +170,20 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8EAED] dark:divide-slate-800">
-              {appointments.map((a) => (
+              {appointments
+                .filter((a) => {
+                  const term = searchQ.trim().toLowerCase();
+                  if (term) {
+                    const txt = `${a.appointmentNo} ${a.patient?.mrn || ''} ${a.patient?.firstName || ''} ${a.patient?.lastName || ''}`.toLowerCase();
+                    if (!txt.includes(term)) return false;
+                  }
+                  if (doctorFilter && a.doctorId !== doctorFilter) return false;
+                  if (deptFilter && a.departmentId !== deptFilter) return false;
+                  if (statusFilter && a.status !== statusFilter) return false;
+                  if (dateFilter && !String(a.scheduledAt || '').startsWith(dateFilter)) return false;
+                  return true;
+                })
+                .map((a) => (
                 <tr key={a.id}>
                   <td className="px-4 py-3 font-bold text-[#2563EB]">#{a.tokenNumber}</td>
                   <td className="px-4 py-3 font-mono">{a.appointmentNo}</td>

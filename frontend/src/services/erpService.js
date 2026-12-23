@@ -100,6 +100,58 @@ export const erpService = {
   updateRolePermissions: (data) => apiRequest('/admin/roles/permissions', { method: 'PUT', body: JSON.stringify(data) }),
   listAuditLogs: () => apiRequest('/admin/audit-logs').then((r) => r.data.logs),
 
+  // Phase 5 Super Admin APIs
+  listStaff: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/admin/staff${query ? `?${query}` : ''}`).then((r) => r.data.staff);
+  },
+  createStaff: (data) => apiRequest('/admin/staff', { method: 'POST', body: JSON.stringify(data) }),
+  updateStaff: (id, data) => apiRequest(`/admin/staff/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getStaffActivity: (id) => apiRequest(`/admin/staff/${id}/activity`).then((r) => r.data.logs),
+
+  listDepartmentsFull: () => apiRequest('/admin/departments/full').then((r) => r.data),
+  updateDepartment: (id, data) => apiRequest(`/admin/departments/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteDepartment: (id, reassignDepartmentId = '') =>
+    apiRequest(`/admin/departments/${id}${reassignDepartmentId ? `?reassignDepartmentId=${encodeURIComponent(reassignDepartmentId)}` : ''}`, {
+      method: 'DELETE',
+    }),
+  createSpecialization: (data) => apiRequest('/admin/specializations', { method: 'POST', body: JSON.stringify(data) }),
+
+  createWard: (data) => apiRequest('/admin/wards', { method: 'POST', body: JSON.stringify(data) }),
+  createRoom: (data) => apiRequest('/admin/rooms', { method: 'POST', body: JSON.stringify(data) }),
+  createBed: (data) => apiRequest('/admin/beds', { method: 'POST', body: JSON.stringify(data) }),
+  updateBedDetails: (id, data) => apiRequest(`/admin/beds/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listBedAllocations: () => apiRequest('/admin/bed-allocations').then((r) => r.data.allocations),
+
+  getInventoryOverview: () => apiRequest('/admin/inventory-overview').then((r) => r.data),
+  createInventoryItem: (data) => apiRequest('/admin/inventory-items', { method: 'POST', body: JSON.stringify(data) }),
+  recordStockMovement: (data) => apiRequest('/admin/inventory-movements', { method: 'POST', body: JSON.stringify(data) }),
+  createSupplier: (data) => apiRequest('/admin/suppliers', { method: 'POST', body: JSON.stringify(data) }),
+  createPurchaseOrder: (data) => apiRequest('/admin/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
+
+  getLabOverview: () => apiRequest('/admin/lab-overview').then((r) => r.data),
+  createLabCatalogItem: (data) => apiRequest('/admin/lab-catalog', { method: 'POST', body: JSON.stringify(data) }),
+
+  getFinanceOverview: () => apiRequest('/admin/finance-overview').then((r) => r.data),
+  generateAdminReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/admin/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+
+  listAllNotifications: () => apiRequest('/admin/notifications').then((r) => r.data.notifications),
+  createNotificationBroadcast: (data) => apiRequest('/admin/notifications', { method: 'POST', body: JSON.stringify(data) }),
+
+  getHospitalSettings: () => apiRequest('/admin/hospital-settings').then((r) => r.data),
+  updateHospitalSettings: (data) => apiRequest('/admin/hospital-settings', { method: 'PUT', body: JSON.stringify(data) }),
+
   listBloodBank: () => apiRequest('/blood-bank/units').then((r) => r.data.units),
   listAmbulanceFleet: () => apiRequest('/ambulance/fleet').then((r) => r.data),
   listOperationTheatres: () => apiRequest('/operation-theatre/schedule').then((r) => r.data),

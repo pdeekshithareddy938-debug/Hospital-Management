@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { Activity, KeyRound, Plus, Search, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { erpService } from '../services/erpService';
 import { useToast } from '../context/ToastContext';
 import { Badge, Button, Card, Input, Modal } from '../components/ui';
 import { ROLE_META, USER_ROLES } from '../utilities/roles';
+import { formatDateTime } from '../utilities/formatters';
 
 const EMPTY_CREATE = {
   firstName: '',
@@ -30,17 +31,28 @@ export function UserManagementModule() {
   const [editUser, setEditUser] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+  const [rolesMatrix, setRolesMatrix] = useState([]);
+  const [selectedRole, setSelectedRole] = useState('');
+  const [permText, setPermText] = useState('');
+  const [activityTarget, setActivityTarget] = useState(null);
+  const [activityLogs, setActivityLogs] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [u, b] = await Promise.all([
+      const [u, b, rm] = await Promise.all([
         erpService.listUsers({ q: search.trim(), role: roleFilter, isActive: statusFilter }),
         erpService.listBranches(),
+        erpService.listRolesMatrix().catch(() => []),
       ]);
       setUsers(u);
       setBranches(b);
+      setRolesMatrix(rm);
+      if (rm.length > 0 && !selectedRole) {
+        setSelectedRole(rm[0].role);
+        setPermText((rm[0].permissions || []).join(', '));
+      }
       if (b.length > 0 && !createForm.branchId) {
         setCreateForm((prev) => ({ ...prev, branchId: b[0].id }));
       }
@@ -49,7 +61,7 @@ export function UserManagementModule() {
     } finally {
       setLoading(false);
     }
-  }, [search, roleFilter, statusFilter, addToast, createForm.branchId]);
+  }, [search, roleFilter, statusFilter, addToast, createForm.branchId, selectedRole]);
 
   useEffect(() => {
     loadData();
@@ -128,6 +140,26 @@ export function UserManagementModule() {
       addToast({ title: 'Reset Failed', message: err.message, tone: 'error' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSaveRolePerms = async () => {
+    try {
+      const permissions = permText.split(',').map((s) => s.trim()).filter(Boolean);
+      await erpService.updateRolePermissions({ role: selectedRole, permissions });
+      addToast({ title: 'Permissions Updated', message: `Saved permissions for ${selectedRole}.`, tone: 'success' });
+      await loadData();
+    } catch (err) {
+      addToast({ title: 'Save Denied', message: err.message, tone: 'error' });
+    }
+  };
+
+  const openUserActivity = async (u) => {
+    setActivityTarget(u);
+    try {
+      setActivityLogs(await erpService.getStaffActivity(u.id));
+    } catch {
+      setActivityLogs([]);
     }
   };
 
@@ -214,6 +246,7 @@ export function UserManagementModule() {
                     <td className="py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <Button size="sm" variant="outline" onClick={() => setEditUser({ ...u })}>Edit</Button>
+                        <Button size="sm" variant="outline" icon={Activity} onClick={() => openUserActivity(u)}>Activity</Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -356,6 +389,46 @@ export function UserManagementModule() {
             <Button type="submit" size="sm" loading={busy} icon={KeyRound}>Reset Password</Button>
           </div>
         </form>
+      </Modal>
+
+      {rolesMatrix.length > 0 && (
+        <Card title="Role & Permission Matrix" subtitle="Configure fine-grained module permissions per role cleanly in PostgreSQL.">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <select
+              value={selectedRole}
+              onChange={(e) => {
+                const r = rolesMatrix.find((x) => x.role === e.target.value);
+                setSelectedRole(e.target.value);
+                setPermText((r?.permissions || []).join(', '));
+              }}
+              className="h-10 rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+            >
+              {rolesMatrix.map((r) => <option key={r.role} value={r.role}>{r.role}</option>)}
+            </select>
+            <input
+              type="text"
+              value={permText}
+              onChange={(e) => setPermText(e.target.value)}
+              className="h-10 sm:col-span-2 rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+            />
+          </div>
+          <Button size="sm" className="mt-3" onClick={handleSaveRolePerms}>Save Role Permissions</Button>
+        </Card>
+      )}
+
+      <Modal isOpen={Boolean(activityTarget)} onClose={() => setActivityTarget(null)} title={activityTarget ? `Activity: ${activityTarget.email}` : 'User Activity'}>
+        <div className="max-h-72 space-y-2 overflow-y-auto text-xs">
+          {activityLogs.length === 0 ? (
+            <p className="text-[#626A73]">No recent audit logs found for this user.</p>
+          ) : (
+            activityLogs.map((l) => (
+              <div key={l.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                <span><strong className="text-[#2563EB]">{l.action}</strong> • {l.resource}</span>
+                <span className="text-[11px] text-[#626A73]">{formatDateTime(l.createdAt)}</span>
+              </div>
+            ))
+          )}
+        </div>
       </Modal>
     </div>
   );

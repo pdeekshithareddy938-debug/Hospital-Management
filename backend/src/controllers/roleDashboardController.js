@@ -28,41 +28,112 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   });
 
   if (portalKey === 'SUPER_ADMIN') {
+    const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+    const sixMonthsAgo = new Date(todayStart.getFullYear(), todayStart.getMonth() - 5, 1);
+
     const [
       totalPatients,
       totalDoctors,
       totalNurses,
       totalStaff,
+      totalDepartments,
       appointments,
+      todaysAppointments,
       admissions,
       availableBeds,
       occupiedBeds,
       paymentsSum,
+      todaysRevenueAgg,
+      monthlyRevenueAgg,
+      pendingInvoices,
       expensesSum,
       departments,
       hospitalActivity,
+      recentPaymentsList,
+      recentExpensesList,
+      recentPatientsList,
+      appointmentStatuses,
+      wardsList,
     ] = await Promise.all([
       prisma.patient.count({ where: { hospitalId, ...branchFilter } }),
       prisma.user.count({ where: { hospitalId, role: 'DOCTOR', isActive: true } }),
       prisma.user.count({ where: { hospitalId, role: 'NURSE', isActive: true } }),
       prisma.user.count({ where: { hospitalId, isActive: true, role: { notIn: ['PATIENT', 'AUTHORIZED_PATIENT_ATTENDANT'] } } }),
+      prisma.department.count({ where: { hospitalId, isActive: true } }),
       prisma.appointment.count({ where: { branch: { hospitalId }, ...branchFilter } }),
+      prisma.appointment.count({ where: { branch: { hospitalId }, ...branchFilter, scheduledAt: { gte: todayStart } } }),
       prisma.ipdAdmission.count({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['ADMITTED', 'IN_ICU', 'DISCHARGE_PLANNED'] } } }),
       prisma.bed.count({ where: { ward: { branch: { hospitalId }, ...branchFilter }, status: 'AVAILABLE' } }),
       prisma.bed.count({ where: { ward: { branch: { hospitalId }, ...branchFilter }, status: 'OCCUPIED' } }),
       prisma.payment.aggregate({ _sum: { amount: true }, where: { invoice: { branch: { hospitalId }, ...branchFilter }, isRefund: false } }),
+      prisma.payment.aggregate({ _sum: { amount: true }, where: { invoice: { branch: { hospitalId }, ...branchFilter }, paidAt: { gte: todayStart }, isRefund: false } }),
+      prisma.payment.aggregate({ _sum: { amount: true }, where: { invoice: { branch: { hospitalId }, ...branchFilter }, paidAt: { gte: monthStart }, isRefund: false } }),
+      prisma.invoice.findMany({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['PENDING', 'PARTIALLY_PAID'] } }, select: { totalAmount: true, paidAmount: true } }),
       prisma.expense.aggregate({ _sum: { amount: true }, where: { branch: { hospitalId }, ...branchFilter } }),
       prisma.department.findMany({
         where: { hospitalId, isActive: true },
         include: { _count: { select: { staff: true, appointments: true, wards: true } } },
-        take: 10,
+        take: 12,
       }),
       prisma.auditLog.findMany({
         include: { user: { select: { email: true, role: true, firstName: true, lastName: true } } },
         orderBy: { createdAt: 'desc' },
-        take: 10,
+        take: 12,
+      }),
+      prisma.payment.findMany({
+        where: { invoice: { branch: { hospitalId }, ...branchFilter }, paidAt: { gte: sixMonthsAgo }, isRefund: false },
+        select: { paidAt: true, amount: true },
+      }),
+      prisma.expense.findMany({
+        where: { branch: { hospitalId }, ...branchFilter, incurredAt: { gte: sixMonthsAgo } },
+        select: { incurredAt: true, amount: true },
+      }),
+      prisma.patient.findMany({
+        where: { hospitalId, ...branchFilter, createdAt: { gte: sixMonthsAgo } },
+        select: { createdAt: true },
+      }),
+      prisma.appointment.groupBy({
+        by: ['status'],
+        where: { branch: { hospitalId }, ...branchFilter },
+        _count: { _all: true },
+      }),
+      prisma.ward.findMany({
+        where: { branch: { hospitalId }, ...branchFilter },
+        include: { beds: { select: { status: true } } },
       }),
     ]);
+
+    const pendingPayments = pendingInvoices.reduce(
+      (s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)),
+      0
+    );
+
+    const monthBuckets = Array.from({ length: 6 }, (_, idx) => {
+      const d = new Date(todayStart.getFullYear(), todayStart.getMonth() - (5 - idx), 1);
+      return {
+        key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+        label: d.toLocaleString('en-US', { month: 'short' }),
+        revenue: 0,
+        expenses: 0,
+        registrations: 0,
+      };
+    });
+    const bucketMap = Object.fromEntries(monthBuckets.map((b) => [b.key, b]));
+    for (const p of recentPaymentsList) {
+      const dt = new Date(p.paidAt);
+      const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      if (bucketMap[k]) bucketMap[k].revenue += Number(p.amount);
+    }
+    for (const ex of recentExpensesList) {
+      const dt = new Date(ex.incurredAt);
+      const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      if (bucketMap[k]) bucketMap[k].expenses += Number(ex.amount);
+    }
+    for (const pat of recentPatientsList) {
+      const dt = new Date(pat.createdAt);
+      const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      if (bucketMap[k]) bucketMap[k].registrations += 1;
+    }
 
     return res.status(200).json({
       success: true,
@@ -73,13 +144,28 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
           totalDoctors,
           totalNurses,
           totalStaff,
+          totalEmployees: totalStaff,
+          totalDepartments,
           appointments,
+          todaysAppointments,
           admissions,
           availableBeds,
           occupiedBeds,
           revenue: Number(paymentsSum._sum.amount || 0),
+          todaysRevenue: Number(todaysRevenueAgg._sum.amount || 0),
+          monthlyRevenue: Number(monthlyRevenueAgg._sum.amount || 0),
+          pendingPayments,
           expenses: Number(expensesSum._sum.amount || 0),
         },
+        revenueTrend: monthBuckets.map(({ label, revenue, expenses }) => ({ label, revenue, expenses })),
+        patientRegistrationTrend: monthBuckets.map(({ label, registrations }) => ({ label, registrations })),
+        appointmentStats: appointmentStatuses.map((s) => ({ status: s.status, count: s._count._all })),
+        wardOccupancy: wardsList.map((w) => ({
+          name: w.name,
+          occupied: w.beds.filter((b) => b.status === 'OCCUPIED').length,
+          available: w.beds.filter((b) => b.status === 'AVAILABLE').length,
+          maintenance: w.beds.filter((b) => b.status === 'MAINTENANCE').length,
+        })),
         departmentPerformance: departments.map((d) => ({
           id: d.id,
           code: d.code,
