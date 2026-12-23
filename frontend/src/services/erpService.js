@@ -152,6 +152,31 @@ export const erpService = {
   getHospitalSettings: () => apiRequest('/admin/hospital-settings').then((r) => r.data),
   updateHospitalSettings: (data) => apiRequest('/admin/hospital-settings', { method: 'PUT', body: JSON.stringify(data) }),
 
+  // Phase 6 Reception APIs
+  rescheduleAppointment: (id, data) =>
+    apiRequest(`/reception/appointments/${id}/reschedule`, { method: 'PATCH', body: JSON.stringify(data) }),
+  checkInAppointment: (id) => apiRequest(`/reception/appointments/${id}/check-in`, { method: 'POST' }),
+  registerWalkIn: (data) => apiRequest('/reception/walk-in', { method: 'POST', body: JSON.stringify(data) }),
+  getLiveQueue: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/reception/queue${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+  performQueueAction: (data) => apiRequest('/reception/queue/action', { method: 'POST', body: JSON.stringify(data) }),
+  listReceptionDoctors: () => apiRequest('/reception/doctors').then((r) => r.data.doctors),
+  coordinateDischarge: (id) => apiRequest(`/reception/admissions/${id}/request-discharge`, { method: 'PATCH' }),
+  getReceptionReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/reception/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+
   listBloodBank: () => apiRequest('/blood-bank/units').then((r) => r.data.units),
   listAmbulanceFleet: () => apiRequest('/ambulance/fleet').then((r) => r.data),
   listOperationTheatres: () => apiRequest('/operation-theatre/schedule').then((r) => r.data),

@@ -399,20 +399,20 @@ export function ErpLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Global Top Header */}
-        <header className="sticky top-0 z-30 border-b border-[#E8EAED] bg-white/95 px-4 backdrop-blur lg:px-6 dark:border-slate-800 dark:bg-[#0F1E33]/95">
-          <div className="flex h-16 items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 border-b border-[#E8EAED] bg-white/95 px-3 backdrop-blur sm:px-4 lg:px-6 dark:border-slate-800 dark:bg-[#0F1E33]/95">
+          <div className="flex h-16 items-center justify-between gap-2">
             {/* Mobile trigger + Global Search */}
-            <div className="flex flex-1 items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E8EAED] lg:hidden dark:border-slate-700"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E8EAED] lg:hidden dark:border-slate-700"
                 aria-label="Open navigation menu"
               >
                 <Menu className="h-5 w-5" />
               </button>
 
-              <div className="relative w-full max-w-md">
+              <div className="relative hidden sm:block w-full max-w-md">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
@@ -443,7 +443,7 @@ export function ErpLayout() {
             </div>
 
             {/* Right Controls */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <div className="shrink-0">
                 <PortalSwitcher variant="compact" currentPortalKey={rolePortal?.key || null} />
               </div>
@@ -481,7 +481,7 @@ export function ErpLayout() {
               )}
 
               {/* Recently Visited / Favorites Popover */}
-              <div className="relative">
+              <div className="relative hidden sm:block">
                 <button
                   type="button"
                   onClick={() => {

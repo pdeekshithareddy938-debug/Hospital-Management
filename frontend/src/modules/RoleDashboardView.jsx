@@ -38,10 +38,13 @@ const DEMO_ROLE_DATA = {
     notifications: [],
   },
   RECEPTION: {
-    metrics: { todaysRegistrations: 11, todaysAppointments: 24, waitingPatients: 7, activeTokens: 9, availableDoctors: 12, admissionRequests: 3, availableBeds: 13, occupiedBeds: 27 },
+    metrics: { totalRegisteredPatients: 148, todaysRegistrations: 11, todaysAppointments: 24, waitingPatients: 7, checkedInPatients: 4, completedAppointments: 9, cancelledAppointments: 1, walkInPatients: 6, availableDoctors: 12, activeTokens: 9, availableBeds: 13 },
+    todaysAppointmentsList: [],
     tokenQueue: [],
     doctors: [],
     admissions: [],
+    recentRegistrations: [],
+    recentActivity: [],
     notifications: [],
   },
   BILLING: {
@@ -130,13 +133,16 @@ export function RoleDashboardView({ portalKey }) {
       { label: 'Active Shift', value: m.shiftInfo || 'DAY' },
     ],
     RECEPTION: [
-      { label: "Today's Registrations", value: m.todaysRegistrations ?? 0 },
+      { label: 'Total Registered Patients', value: m.totalRegisteredPatients ?? 0 },
       { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },
       { label: 'Waiting Patients', value: m.waitingPatients ?? 0 },
-      { label: 'Active Tokens', value: m.activeTokens ?? 0 },
+      { label: 'Checked-in Patients', value: m.checkedInPatients ?? 0 },
+      { label: 'Completed Appointments', value: m.completedAppointments ?? 0 },
+      { label: 'Cancelled Appointments', value: m.cancelledAppointments ?? 0 },
+      { label: 'Walk-in Patients', value: m.walkInPatients ?? 0 },
       { label: 'Available Doctors', value: m.availableDoctors ?? 0 },
-      { label: 'Active Admissions', value: m.admissionRequests ?? 0 },
-      { label: 'Available Beds', value: m.availableBeds ?? 0 },
+      { label: 'Current Patient Queue', value: m.activeTokens ?? 0 },
+      { label: 'Available Hospital Beds', value: m.availableBeds ?? 0 },
     ],
     BILLING: [
       { label: "Today's Revenue", value: formatCurrency(m.todaysRevenue || 0) },
@@ -541,42 +547,88 @@ export function RoleDashboardView({ portalKey }) {
       )}
 
       {portalKey === 'RECEPTION' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Card title="Active Token Queue" className="lg:col-span-7">
-            {(data?.tokenQueue || []).length === 0 ? (
-              <p className="text-xs text-[#626A73]">No active OPD tokens in queue right now.</p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {data.tokenQueue.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <div>
-                      <p className="font-semibold">Token #{t.tokenNumber} • {t.patient?.firstName} {t.patient?.lastName}</p>
-                      <p className="text-[11px] text-[#626A73]">Dr. {t.doctor?.user?.firstName} {t.doctor?.user?.lastName}</p>
-                    </div>
-                    <Badge tone="brand">{t.status}</Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-2">
+            <Link to="/reception/registration"><Button size="sm">Register Patient</Button></Link>
+            <Link to="/reception/walk-in"><Button size="sm" variant="outline">Walk-in Token</Button></Link>
+            <Link to="/reception/check-in"><Button size="sm" variant="outline">Patient Check-in</Button></Link>
+            <Link to="/reception/token-queue"><Button size="sm" variant="outline">Live Queue Board</Button></Link>
+            <Link to="/reception/emergency"><Button size="sm" variant="danger">Emergency Intake</Button></Link>
+          </div>
 
-          <Card title="Available Doctors on Duty" className="lg:col-span-5">
-            {(data?.doctors || []).length === 0 ? (
-              <p className="text-xs text-[#626A73]">No doctors marked available currently.</p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {data.doctors.map((d) => (
-                  <div key={d.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <div>
-                      <p className="font-semibold">Dr. {d.user?.firstName} {d.user?.lastName}</p>
-                      <p className="text-[11px] text-[#626A73]">{d.department?.name || d.specialization || 'Consultant'}</p>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card title="Live Patient Queue" className="lg:col-span-7">
+              {(data?.tokenQueue || []).length === 0 ? (
+                <p className="text-xs text-[#626A73]">No active OPD tokens in queue right now.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {data.tokenQueue
+                    .filter((t) => !q || `${t.patient?.firstName} ${t.patient?.lastName} ${t.patient?.mrn}`.toLowerCase().includes(q))
+                    .map((t) => (
+                      <div key={t.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                        <div>
+                          <p className="font-semibold">Token #{t.tokenNumber} • {t.patient?.firstName} {t.patient?.lastName} ({t.patient?.mrn})</p>
+                          <p className="text-[11px] text-[#626A73]">Dr. {t.doctor?.user?.firstName} {t.doctor?.user?.lastName} • {t.department?.name || 'OPD'}</p>
+                        </div>
+                        <Badge tone={t.status === 'CHECKED_IN' ? 'teal' : 'brand'}>{t.status}</Badge>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </Card>
+
+            <Card title="Available Doctors on Duty" className="lg:col-span-5">
+              {(data?.doctors || []).length === 0 ? (
+                <p className="text-xs text-[#626A73]">No doctors marked available currently.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {data.doctors.map((d) => (
+                    <div key={d.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <div>
+                        <p className="font-semibold">Dr. {d.user?.firstName} {d.user?.lastName}</p>
+                        <p className="text-[11px] text-[#626A73]">{d.department?.name || d.specialization || 'Consultant'}</p>
+                      </div>
+                      <Badge tone="success">Available</Badge>
                     </div>
-                    <Badge tone="success">Available</Badge>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Card title={`Recent Patient Registrations (${(data?.recentRegistrations || []).length})`}>
+              {(data?.recentRegistrations || []).length === 0 ? (
+                <p className="text-xs text-[#626A73]">No recent registrations found.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {data.recentRegistrations.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <span><strong>{p.mrn}</strong> • {p.firstName} {p.lastName} ({p.phone})</span>
+                      <span className="text-[11px] text-[#626A73]">{formatDateTime(p.createdAt)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card title="Today's Appointment Overview & Recent Activity">
+              <div className="space-y-2 text-xs">
+                {(data?.todaysAppointmentsList || []).slice(0, 5).map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span>#{a.tokenNumber} • {a.patient?.firstName} {a.patient?.lastName}</span>
+                    <Badge tone="brand">{a.status}</Badge>
+                  </div>
+                ))}
+                {(data?.recentActivity || []).slice(0, 4).map((act) => (
+                  <div key={act.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span className="text-[#2563EB] font-semibold">{act.action}</span>
+                    <span className="text-[11px] text-[#626A73]">{formatDateTime(act.createdAt)}</span>
                   </div>
                 ))}
               </div>
-            )}
-          </Card>
+            </Card>
+          </div>
         </div>
       )}
 

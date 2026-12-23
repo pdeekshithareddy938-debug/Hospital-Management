@@ -64,7 +64,7 @@ router.patch('/beds/:id/status', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROL
 
 router.get('/admissions', authorizeRoles(...CLINICAL_AND_INTAKE), listAdmissions);
 router.post('/admissions', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE, USER_ROLES.RECEPTIONIST), validateBody(createAdmissionSchema), createAdmission);
-router.post('/admissions/:id/transfer', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(transferAdmissionSchema), transferAdmissionBed);
+router.post('/admissions/:id/transfer', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE, USER_ROLES.RECEPTIONIST), validateBody(transferAdmissionSchema), transferAdmissionBed);
 router.post('/admissions/:id/discharge', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(dischargeSchema), dischargePatient);
 
 router.get('/emergency', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.AMBULANCE_MANAGER), listEmergencyCases);

@@ -85,6 +85,27 @@ export const updateAppointmentStatusSchema = z.object({
   status: z.enum(['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED', 'CANCELLED', 'NO_SHOW']),
 });
 
+export const rescheduleAppointmentSchema = z.object({
+  scheduledAt: z.string().min(4),
+  doctorId: z.string().uuid().optional(),
+  departmentId: z.string().uuid().optional(),
+  reason: z.string().optional().nullable(),
+});
+
+export const walkInSchema = z.object({
+  patientId: z.string().uuid().optional().nullable(),
+  patient: createPatientSchema.optional(),
+  doctorId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  reason: z.string().optional().nullable(),
+});
+
+export const queueActionSchema = z.object({
+  action: z.enum(['CALL_NEXT', 'RECALL', 'SKIP', 'COMPLETE']),
+  doctorId: z.string().uuid().optional().nullable(),
+  appointmentId: z.string().uuid().optional().nullable(),
+});
+
 export const createOpdVisitSchema = z.object({
   appointmentId: z.string().uuid().optional().nullable(),
   patientId: z.string().uuid(),

@@ -25,6 +25,10 @@ import { WardBedAdminModule } from './superadmin/WardBedAdminModule';
 import { PharmacyInventoryAdminModule } from './superadmin/PharmacyInventoryAdminModule';
 import { LabAdminOverviewModule, FinanceAdminOverviewModule } from './superadmin/LabFinanceAdminModules';
 import { AdminReportsModule, NotificationsAuditModule, HospitalSettingsModule } from './superadmin/ReportsAuditSettingsModules';
+import { ReceptionRegistrationSearchModule } from './reception/ReceptionRegistrationSearchModule';
+import { ReceptionAppointmentsCheckInModule } from './reception/ReceptionAppointmentsCheckInModule';
+import { ReceptionQueueDisplayModule } from './reception/ReceptionQueueDisplayModule';
+import { ReceptionAdmissionsModule, ReceptionEmergencyModule, ReceptionDoctorReportsModule } from './reception/ReceptionOperationsModules';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -57,6 +61,19 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     if (submodule.slug === 'audit-logs') return <NotificationsAuditModule defaultTab="audit" />;
     if (submodule.slug === 'system-settings') return <HospitalSettingsModule />;
   }
+
+  // Phase 6 Dedicated Reception / Front Desk Submodules
+  if (submoduleSlug === 'reception-registration') return <ReceptionRegistrationSearchModule mode="registration" />;
+  if (submoduleSlug === 'reception-search') return <ReceptionRegistrationSearchModule mode="search" />;
+  if (submoduleSlug === 'reception-walkin') return <ReceptionAppointmentsCheckInModule mode="walk-in" />;
+  if (submoduleSlug === 'reception-appointments') return <ReceptionAppointmentsCheckInModule mode="appointments" />;
+  if (submoduleSlug === 'reception-checkin') return <ReceptionAppointmentsCheckInModule mode="check-in" />;
+  if (submoduleSlug === 'reception-queue') return <ReceptionQueueDisplayModule />;
+  if (submoduleSlug === 'reception-admissions') return <ReceptionAdmissionsModule defaultTab="admissions" />;
+  if (submoduleSlug === 'reception-discharges') return <ReceptionAdmissionsModule defaultTab="discharges" />;
+  if (submoduleSlug === 'reception-emergency') return <ReceptionEmergencyModule />;
+  if (submoduleSlug === 'reception-doctors') return <ReceptionDoctorReportsModule mode="doctors" />;
+  if (submoduleSlug === 'reception-reports') return <ReceptionDoctorReportsModule mode="reports" />;
 
   switch (submodule.engine) {
     case 'portal-dashboard':

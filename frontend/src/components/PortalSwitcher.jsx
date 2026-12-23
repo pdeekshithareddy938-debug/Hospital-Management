@@ -82,7 +82,7 @@ export function PortalSwitcher({
         className={
           variant === 'card'
             ? 'flex w-full items-center justify-between gap-3 rounded-xl border border-[#E8EAED] bg-white px-4 py-3 text-left shadow-subtle transition-colors hover:border-[#2563EB] dark:border-slate-700 dark:bg-[#0F1E33]'
-            : 'inline-flex h-9 items-center gap-2 rounded-lg border border-[#E8EAED] bg-white px-3 text-xs font-semibold text-[#171717] transition-colors hover:border-[#2563EB] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-[#0F1E33] dark:text-white dark:hover:bg-slate-800'
+            : 'inline-flex h-9 max-w-[148px] sm:max-w-none items-center gap-2 rounded-lg border border-[#E8EAED] bg-white px-2.5 sm:px-3 text-xs font-semibold text-[#171717] transition-colors hover:border-[#2563EB] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-[#0F1E33] dark:text-white dark:hover:bg-slate-800'
         }
       >
         <span className="flex items-center gap-2 min-w-0">
@@ -126,7 +126,7 @@ export function PortalSwitcher({
             className={`z-[1300] mt-2 rounded-2xl border border-[#E8EAED] bg-white p-2 shadow-elevated dark:border-slate-700 dark:bg-[#0F1E33] ${
               variant === 'card'
                 ? 'absolute left-0 right-0'
-                : `absolute ${align === 'left' ? 'left-0' : 'right-0'} w-80 max-w-[92vw]`
+                : `fixed left-3 right-3 top-14 sm:absolute sm:top-auto ${align === 'left' ? 'sm:left-0 sm:right-auto' : 'sm:left-auto sm:right-0'} sm:w-80`
             }`}
           >
             <div className="mb-1.5 flex items-center justify-between px-2.5 py-1">

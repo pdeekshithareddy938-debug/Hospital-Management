@@ -361,7 +361,22 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   }
 
   if (portalKey === 'RECEPTION') {
-    const [todaysRegistrations, todaysAppointmentsList, activeTokens, availableDoctors, admissionRequests, availableBeds, occupiedBeds] = await Promise.all([
+    const [
+      totalRegisteredPatients,
+      todaysRegistrations,
+      todaysAppointmentsList,
+      activeTokens,
+      availableDoctors,
+      admissionRequests,
+      availableBeds,
+      occupiedBeds,
+      recentRegistrations,
+      completedToday,
+      cancelledToday,
+      walkInsToday,
+      recentActivity,
+    ] = await Promise.all([
+      prisma.patient.count({ where: { hospitalId } }),
       prisma.patient.count({ where: { hospitalId, createdAt: { gte: todayStart } } }),
       prisma.appointment.findMany({
         where: { branch: { hospitalId }, scheduledAt: { gte: todayStart } },
@@ -371,16 +386,17 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
           department: { select: { name: true } },
         },
         orderBy: { tokenNumber: 'asc' },
-        take: 20,
+        take: 25,
       }),
       prisma.appointment.findMany({
         where: { branch: { hospitalId }, status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'] } },
         include: {
           patient: { select: { mrn: true, firstName: true, lastName: true } },
           doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+          department: { select: { name: true } },
         },
-        orderBy: [{ scheduledAt: 'asc' }, { tokenNumber: 'asc' }],
-        take: 15,
+        orderBy: [{ status: 'asc' }, { tokenNumber: 'asc' }],
+        take: 20,
       }),
       prisma.staffProfile.findMany({
         where: { isAvailable: true, user: { hospitalId, role: 'DOCTOR', isActive: true } },
@@ -394,27 +410,50 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       }),
       prisma.bed.count({ where: { ward: { branch: { hospitalId } }, status: 'AVAILABLE' } }),
       prisma.bed.count({ where: { ward: { branch: { hospitalId } }, status: 'OCCUPIED' } }),
+      prisma.patient.findMany({
+        where: { hospitalId },
+        select: { id: true, mrn: true, firstName: true, lastName: true, phone: true, gender: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+      prisma.appointment.count({ where: { branch: { hospitalId }, status: 'COMPLETED', scheduledAt: { gte: todayStart } } }),
+      prisma.appointment.count({ where: { branch: { hospitalId }, status: 'CANCELLED', scheduledAt: { gte: todayStart } } }),
+      prisma.appointment.count({ where: { branch: { hospitalId }, bookingSource: 'WALK_IN', scheduledAt: { gte: todayStart } } }),
+      prisma.auditLog.findMany({
+        where: { action: { in: ['PATIENT_REGISTERED', 'PATIENT_CHECKED_IN', 'WALK_IN_REGISTERED', 'APPOINTMENT_RESCHEDULED', 'EMERGENCY_INTAKE_REGISTERED', 'DISCHARGE_COORDINATION_REQUESTED'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
     ]);
 
-    const waitingCount = activeTokens.filter((t) => ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN'].includes(t.status)).length;
+    const waitingCount = activeTokens.filter((t) => ['SCHEDULED', 'CONFIRMED'].includes(t.status)).length;
+    const checkedInCount = activeTokens.filter((t) => ['CHECKED_IN', 'IN_CONSULTATION'].includes(t.status)).length;
 
     return res.status(200).json({
       success: true,
       data: {
         portalKey,
         metrics: {
+          totalRegisteredPatients,
           todaysRegistrations,
           todaysAppointments: todaysAppointmentsList.length,
           waitingPatients: waitingCount,
+          checkedInPatients: checkedInCount,
+          completedAppointments: completedToday,
+          cancelledAppointments: cancelledToday,
+          walkInPatients: walkInsToday,
           activeTokens: activeTokens.length,
           availableDoctors: availableDoctors.length,
           admissionRequests: admissionRequests.length,
           availableBeds,
           occupiedBeds,
         },
+        todaysAppointmentsList,
         tokenQueue: activeTokens,
         doctors: availableDoctors,
         admissions: admissionRequests,
+        recentRegistrations,
+        recentActivity,
         notifications,
       },
     });

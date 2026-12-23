@@ -20,6 +20,7 @@ export const listPatients = asyncHandler(async (req, res) => {
             { firstName: { contains: q, mode: 'insensitive' } },
             { lastName: { contains: q, mode: 'insensitive' } },
             { phone: { contains: q, mode: 'insensitive' } },
+            { appointments: { some: { appointmentNo: { contains: q, mode: 'insensitive' } } } },
           ],
         }
       : {}),
@@ -61,30 +62,37 @@ export const createPatient = asyncHandler(async (req, res) => {
     }
   }
 
-  const count = await prisma.patient.count();
-  const mrn = `M360-PAT-${String(count + 1).padStart(4, '0')}`;
+  const patient = await prisma.$transaction(async (tx) => {
+    // Advisory transaction lock guarantees collision-free sequential MRNs under concurrent registrations
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(73601)');
+    const rows = await tx.$queryRawUnsafe(
+      `SELECT COALESCE(MAX(CAST(NULLIF(SUBSTRING(mrn FROM '([0-9]+)$'), '') AS BIGINT)), 0) AS max_num FROM "Patient"`
+    );
+    const nextNum = Number(rows?.[0]?.max_num || 0) + 1;
+    const mrn = `M360-PAT-${String(nextNum).padStart(4, '0')}`;
 
-  const patient = await prisma.patient.create({
-    data: {
-      hospitalId,
-      branchId: targetBranch,
-      mrn,
-      qrToken: `QR-${mrn}-${Date.now()}`,
-      firstName: firstTrim,
-      lastName: lastTrim,
-      dateOfBirth: new Date(req.body.dateOfBirth),
-      gender: req.body.gender,
-      bloodGroup: req.body.bloodGroup || null,
-      phone: phoneTrim,
-      email: req.body.email || null,
-      address: req.body.address || null,
-      emergencyContact: req.body.emergencyContact || null,
-      emergencyPhone: req.body.emergencyPhone || null,
-      allergies: req.body.allergies || null,
-      existingDiseases: req.body.existingDiseases || null,
-      medicalHistory: req.body.medicalHistory || null,
-      consentSigned: Boolean(req.body.consentSigned),
-    },
+    return tx.patient.create({
+      data: {
+        hospitalId,
+        branchId: targetBranch,
+        mrn,
+        qrToken: `QR-${mrn}-${Date.now()}`,
+        firstName: firstTrim,
+        lastName: lastTrim,
+        dateOfBirth: new Date(req.body.dateOfBirth),
+        gender: req.body.gender,
+        bloodGroup: req.body.bloodGroup || null,
+        phone: phoneTrim,
+        email: req.body.email || null,
+        address: req.body.address || null,
+        emergencyContact: req.body.emergencyContact || null,
+        emergencyPhone: req.body.emergencyPhone || null,
+        allergies: req.body.allergies || null,
+        existingDiseases: req.body.existingDiseases || null,
+        medicalHistory: req.body.medicalHistory || null,
+        consentSigned: Boolean(req.body.consentSigned),
+      },
+    });
   });
 
   await recordAuditLog({
@@ -134,16 +142,28 @@ export const updatePatient = asyncHandler(async (req, res) => {
 });
 
 export const getPatientById = asyncHandler(async (req, res) => {
+  const isReception = req.user.role === 'RECEPTIONIST';
   const patient = await prisma.patient.findUnique({
     where: { id: req.params.id },
     include: {
-      appointments: { orderBy: { scheduledAt: 'desc' }, take: 10 },
-      opdVisits: { orderBy: { visitedAt: 'desc' }, take: 10 },
-      admissions: { include: { bed: true }, orderBy: { admittedAt: 'desc' }, take: 10 },
-      labOrders: { orderBy: { orderedAt: 'desc' }, take: 10 },
-      radiologyOrders: { orderBy: { orderedAt: 'desc' }, take: 10 },
-      prescriptions: { orderBy: { createdAt: 'desc' }, take: 10 },
+      appointments: {
+        include: {
+          doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+          department: { select: { name: true } },
+        },
+        orderBy: { scheduledAt: 'desc' },
+        take: 15,
+      },
+      admissions: { include: { bed: { include: { ward: { select: { name: true } } } } }, orderBy: { admittedAt: 'desc' }, take: 10 },
       invoices: { orderBy: { issuedAt: 'desc' }, take: 10 },
+      ...(!isReception
+        ? {
+            opdVisits: { orderBy: { visitedAt: 'desc' }, take: 10 },
+            labOrders: { orderBy: { orderedAt: 'desc' }, take: 10 },
+            radiologyOrders: { orderBy: { orderedAt: 'desc' }, take: 10 },
+            prescriptions: { orderBy: { createdAt: 'desc' }, take: 10 },
+          }
+        : {}),
     },
   });
 
@@ -154,7 +174,12 @@ export const getPatientById = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'Patients can only access their own medical record.');
   }
 
-  res.status(200).json({ success: true, data: { patient } });
+  // Strip sensitive EHR fields for front-desk staff while keeping registration, emergency contact, and logistics
+  const safePatient = isReception
+    ? { ...patient, allergies: undefined, existingDiseases: undefined, medicalHistory: undefined }
+    : patient;
+
+  res.status(200).json({ success: true, data: { patient: safePatient } });
 });
 
 export const listAppointments = asyncHandler(async (req, res) => {
@@ -182,25 +207,85 @@ export const createAppointment = asyncHandler(async (req, res) => {
   const targetBranch =
     branchId || (await prisma.branch.findFirst({ where: { hospitalId, isMainBranch: true } }))?.id;
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todayCount = await prisma.appointment.count({ where: { createdAt: { gte: todayStart } } });
+  const scheduledDate = new Date(req.body.scheduledAt);
+  if (Number.isNaN(scheduledDate.getTime())) {
+    throw new ApiError(400, 'Invalid appointment date/time.');
+  }
 
-  const appointment = await prisma.appointment.create({
-    data: {
-      branchId: targetBranch,
-      appointmentNo: `APT-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
-      tokenNumber: todayCount + 101,
+  const doctor = await prisma.staffProfile.findUnique({
+    where: { id: req.body.doctorId },
+    include: { user: { select: { firstName: true, lastName: true, isActive: true, role: true } } },
+  });
+  if (!doctor || !doctor.user?.isActive || doctor.user?.role !== 'DOCTOR') {
+    throw new ApiError(404, 'Selected doctor not found or inactive.');
+  }
+  if (!doctor.isAvailable && req.body.bookingSource === 'WALK_IN') {
+    throw new ApiError(409, `Dr. ${doctor.user.firstName} ${doctor.user.lastName} is currently marked unavailable for walk-in intake.`);
+  }
+
+  // Prevent doctor double-booking within +/- 14 minutes of the slot
+  const slotStart = new Date(scheduledDate.getTime() - 14 * 60 * 1000);
+  const slotEnd = new Date(scheduledDate.getTime() + 14 * 60 * 1000);
+  const slotConflict = await prisma.appointment.findFirst({
+    where: {
+      doctorId: req.body.doctorId,
+      status: { notIn: ['CANCELLED', 'NO_SHOW'] },
+      scheduledAt: { gte: slotStart, lte: slotEnd },
+    },
+  });
+  if (slotConflict) {
+    throw new ApiError(409, `Dr. ${doctor.user.firstName} ${doctor.user.lastName} already has an appointment booked at this time slot.`);
+  }
+
+  const dayStart = new Date(scheduledDate);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(scheduledDate);
+  dayEnd.setHours(23, 59, 59, 999);
+  const dupPatient = await prisma.appointment.findFirst({
+    where: {
       patientId: req.body.patientId,
       doctorId: req.body.doctorId,
-      departmentId: req.body.departmentId,
-      scheduledAt: new Date(req.body.scheduledAt),
-      bookingSource: req.body.bookingSource || 'WALK_IN',
-      reason: req.body.reason || null,
+      status: { in: ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'] },
+      scheduledAt: { gte: dayStart, lte: dayEnd },
     },
-    include: {
-      patient: { select: { firstName: true, lastName: true, mrn: true } },
-      department: { select: { name: true } },
+  });
+  if (dupPatient) {
+    throw new ApiError(409, 'Patient already has an active appointment with this doctor on the selected date.');
+  }
+
+  const appointment = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(73602)');
+    const maxTok = await tx.appointment.aggregate({
+      _max: { tokenNumber: true },
+      where: { branchId: targetBranch, scheduledAt: { gte: dayStart, lte: dayEnd } },
+    });
+    const nextToken = (maxTok._max.tokenNumber || 100) + 1;
+
+    return tx.appointment.create({
+      data: {
+        branchId: targetBranch,
+        appointmentNo: `APT-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+        tokenNumber: nextToken,
+        patientId: req.body.patientId,
+        doctorId: req.body.doctorId,
+        departmentId: req.body.departmentId,
+        scheduledAt: scheduledDate,
+        bookingSource: req.body.bookingSource || 'WALK_IN',
+        reason: req.body.reason || null,
+      },
+      include: {
+        patient: { select: { firstName: true, lastName: true, mrn: true } },
+        department: { select: { name: true } },
+      },
+    });
+  });
+
+  await prisma.notification.create({
+    data: {
+      role: 'DOCTOR',
+      title: `New Appointment #${appointment.tokenNumber}`,
+      message: `${appointment.patient.firstName} ${appointment.patient.lastName} (${appointment.patient.mrn}) scheduled in ${appointment.department.name}.`,
+      severity: 'INFO',
     },
   });
 
@@ -312,6 +397,14 @@ export const createAdmission = asyncHandler(async (req, res) => {
     branchId || (await prisma.branch.findFirst({ where: { hospitalId, isMainBranch: true } }))?.id;
 
   const admission = await prisma.$transaction(async (tx) => {
+    const doctor = await tx.staffProfile.findUnique({
+      where: { id: req.body.attendingDoctorId },
+      include: { user: { select: { role: true, isActive: true } } },
+    });
+    if (!doctor || !doctor.user?.isActive || doctor.user?.role !== 'DOCTOR') {
+      throw new ApiError(400, 'An active authorized attending doctor is required for inpatient admission.');
+    }
+
     const bed = await tx.bed.findUnique({ where: { id: req.body.bedId } });
     if (!bed) throw new ApiError(404, 'Selected bed not found.');
     if (bed.status !== 'AVAILABLE') {
@@ -535,11 +628,29 @@ export const createEmergencyCase = asyncHandler(async (req, res) => {
       caseNo: `ER-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
       patientId: req.body.patientId || null,
       walkInName: req.body.walkInName || null,
-      triageLevel: req.body.triageLevel,
+      triageLevel: req.user.role === 'RECEPTIONIST' ? 'URGENT' : req.body.triageLevel,
       chiefComplaint: req.body.chiefComplaint,
       assignedDoctor: req.body.assignedDoctor || null,
       bedCode: req.body.bedCode || null,
     },
+  });
+
+  await prisma.notification.create({
+    data: {
+      role: 'DOCTOR',
+      title: `Emergency Intake ${emergencyCase.caseNo}`,
+      message: `${req.body.walkInName || 'Registered Patient'} — ${req.body.chiefComplaint}. Clinical triage verification required.`,
+      severity: 'CRITICAL',
+    },
+  });
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'EMERGENCY_INTAKE_REGISTERED',
+    resource: 'EmergencyCase',
+    resourceId: emergencyCase.id,
+    req,
+    metadata: { triageLevel: emergencyCase.triageLevel, registeredByRole: req.user.role },
   });
 
   emitHospitalEvent({
