@@ -62,6 +62,7 @@ import {
   PatientBillingPortalModule,
   PatientNotificationsModule,
 } from './patient/PatientRecordsPrescriptionsReportsModule';
+import { PharmacyWorkspaceHub } from './pharmacy/PharmacyProcurementReturnsReportsModule';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -147,6 +148,21 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     if (submoduleSlug === 'patient-notifications') return <PatientNotificationsModule />;
   }
 
+  if (portal.id === 'pharmacy-inventory') {
+    if (submodule.slug === 'pharmacy-dashboard') return <PharmacyWorkspaceHub initialTab="dashboard" />;
+    if (submodule.slug === 'medicine-catalogue') return <PharmacyWorkspaceHub initialTab="medicines" />;
+    if (submodule.slug === 'medicine-categories') return <PharmacyWorkspaceHub initialTab="medicines" />;
+    if (submodule.slug === 'prescription-processing' || submodule.slug === 'medicine-dispensing') return <PharmacyWorkspaceHub initialTab="prescriptions" />;
+    if (submodule.slug === 'batch-management') return <PharmacyWorkspaceHub initialTab="batches" />;
+    if (submodule.slug === 'expiry-management' || submodule.slug === 'low-stock-alerts') return <PharmacyWorkspaceHub initialTab="alerts" />;
+    if (submodule.slug === 'pharmacy-stock') return <PharmacyWorkspaceHub initialTab="stock" />;
+    if (submodule.slug === 'pharmacy-returns') return <PharmacyWorkspaceHub initialTab="returns" />;
+    if (submodule.slug === 'supplier-management' || submodule.slug === 'purchase-orders' || submodule.slug === 'goods-receiving' || submodule.slug === 'purchase-requests') {
+      return <PharmacyWorkspaceHub initialTab="suppliers" />;
+    }
+    if (submodule.slug === 'procurement-reports') return <PharmacyWorkspaceHub initialTab="reports" />;
+  }
+
   switch (submodule.engine) {
     case 'portal-dashboard':
       return <PortalDashboardView portal={portal} />;
@@ -169,7 +185,7 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     case 'radiology':
       return <DiagnosticsPharmacyModule mode="radiology" />;
     case 'pharmacy':
-      return <DiagnosticsPharmacyModule mode="pharmacy" />;
+      return <PharmacyWorkspaceHub initialTab="prescriptions" />;
     case 'billing':
       return <BillingInsuranceModule mode="billing" />;
     case 'insurance':

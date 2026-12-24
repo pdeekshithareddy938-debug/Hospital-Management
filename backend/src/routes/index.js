@@ -11,6 +11,7 @@ import operationsRoutes from './operationsRoutes.js';
 import nurseRoutes from './nurseRoutes.js';
 import receptionRoutes from './receptionRoutes.js';
 import patientPortalRoutes from './patientPortalRoutes.js';
+import pharmacyRoutes from './pharmacyRoutes.js';
 
 const router = Router();
 
@@ -37,6 +38,7 @@ router.use('/billing', financeRoutes);
 router.use('/reception', receptionRoutes);
 router.use('/nurse', nurseRoutes);
 router.use('/patient-portal', patientPortalRoutes);
+router.use('/pharmacy', pharmacyRoutes);
 router.use('/', operationsRoutes);
 
 export default router;

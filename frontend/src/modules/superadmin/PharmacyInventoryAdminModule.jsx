@@ -3,7 +3,7 @@ import { Package, Pill, Plus, RefreshCw } from 'lucide-react';
 import { erpService } from '../../services/erpService';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, Input, Modal } from '../../components/ui';
-import { DiagnosticsPharmacyModule } from '../DiagnosticsPharmacyModule';
+import { PharmacyWorkspaceHub } from '../pharmacy/PharmacyProcurementReturnsReportsModule';
 import { formatCurrency, formatDateOnly, formatDateTime } from '../../utilities/formatters';
 
 export function PharmacyInventoryAdminModule({ defaultTab = 'pharmacy' }) {
@@ -164,7 +164,7 @@ export function PharmacyInventoryAdminModule({ defaultTab = 'pharmacy' }) {
               </div>
             </Card>
           )}
-          <DiagnosticsPharmacyModule mode="pharmacy" />
+          <PharmacyWorkspaceHub initialTab="dashboard" />
         </div>
       ) : (
         <div className="space-y-6">

@@ -62,10 +62,64 @@ export const erpService = {
   createRadiologyOrder: (data) => apiRequest('/radiology-orders', { method: 'POST', body: JSON.stringify(data) }),
   updateRadiologyOrder: (id, data) => apiRequest(`/radiology-orders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
-  listPharmacyMedicines: () => apiRequest('/pharmacy/medicines').then((r) => r.data.medicines),
+  // Phase 11 Complete Pharmacy Management APIs
+  getPharmacyDashboard: () => apiRequest('/pharmacy/dashboard').then((r) => r.data),
+  getPharmacyAlerts: () => apiRequest('/pharmacy/alerts').then((r) => r.data),
+  updatePharmacyAlertsConfig: (data) => apiRequest('/pharmacy/alerts-config', { method: 'PUT', body: JSON.stringify(data) }),
+  listMedicineCategories: () => apiRequest('/pharmacy/categories').then((r) => r.data.categories),
+  createMedicineCategory: (data) => apiRequest('/pharmacy/categories', { method: 'POST', body: JSON.stringify(data) }),
+  updateMedicineCategory: (id, data) => apiRequest(`/pharmacy/categories/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listPharmacyMedicines: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/pharmacy/medicines${query ? `?${query}` : ''}`).then((r) => r.data.medicines);
+  },
   addMedicine: (data) => apiRequest('/pharmacy/medicines', { method: 'POST', body: JSON.stringify(data) }),
+  updateMedicine: (id, data) => apiRequest(`/pharmacy/medicines/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getMedicineHistory: (id) => apiRequest(`/pharmacy/medicines/${id}/history`).then((r) => r.data),
+  listPharmacyBatches: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/pharmacy/batches${query ? `?${query}` : ''}`).then((r) => r.data.batches);
+  },
+  createPharmacyBatch: (data) => apiRequest('/pharmacy/batches', { method: 'POST', body: JSON.stringify(data) }),
+  updatePharmacyBatch: (id, data) => apiRequest(`/pharmacy/batches/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listPharmacyPrescriptions: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/pharmacy/prescriptions${query ? `?${query}` : ''}`).then((r) => r.data.prescriptions);
+  },
+  updatePharmacyRxStatus: (id, data) => apiRequest(`/pharmacy/prescriptions/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
   dispenseMedicine: (data) => apiRequest('/pharmacy/dispense', { method: 'POST', body: JSON.stringify(data) }),
+  listPharmacyStockAdjustments: () => apiRequest('/pharmacy/stock/adjustments').then((r) => r.data.adjustments),
+  adjustPharmacyStock: (data) => apiRequest('/pharmacy/stock/adjust', { method: 'POST', body: JSON.stringify(data) }),
+  listPharmacySuppliers: (q = '') => apiRequest(`/pharmacy/suppliers${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => r.data.suppliers),
+  createPharmacySupplier: (data) => apiRequest('/pharmacy/suppliers', { method: 'POST', body: JSON.stringify(data) }),
+  updatePharmacySupplier: (id, data) => apiRequest(`/pharmacy/suppliers/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listPharmacyPOs: () => apiRequest('/pharmacy/purchase-orders').then((r) => r.data.purchaseOrders),
+  createPharmacyPO: (data) => apiRequest('/pharmacy/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
+  updatePharmacyPOStatus: (id, data) => apiRequest(`/pharmacy/purchase-orders/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
+  receivePharmacyPOStock: (id, data) => apiRequest(`/pharmacy/purchase-orders/${id}/receive`, { method: 'POST', body: JSON.stringify(data) }),
+  listPharmacyReturns: () => apiRequest('/pharmacy/returns').then((r) => r.data.returns),
   returnMedicine: (data) => apiRequest('/pharmacy/returns', { method: 'POST', body: JSON.stringify(data) }),
+  inspectPharmacyReturn: (id, data) => apiRequest(`/pharmacy/returns/${id}/inspect`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getPharmacyReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/pharmacy/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
 
   listInvoices: (params = {}) => {
     const qs = new URLSearchParams();

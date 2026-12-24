@@ -326,7 +326,7 @@ export const listOpdVisits = asyncHandler(async (req, res) => {
 });
 
 export const createOpdVisit = asyncHandler(async (req, res) => {
-  const visit = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const created = await tx.opdVisit.create({
       data: {
         appointmentId: req.body.appointmentId || null,
@@ -345,10 +345,49 @@ export const createOpdVisit = asyncHandler(async (req, res) => {
         data: { status: 'COMPLETED' },
       });
     }
-    return created;
+
+    let prescription = null;
+    if (Array.isArray(req.body.prescriptionItems) && req.body.prescriptionItems.length > 0) {
+      prescription = await tx.prescription.create({
+        data: {
+          rxNumber: `RX-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+          patientId: req.body.patientId,
+          prescriberId: req.body.doctorId,
+          opdVisitId: created.id,
+          notes: req.body.prescriptionNotes || req.body.treatmentPlan || null,
+          status: 'PENDING',
+          itemsJson: req.body.prescriptionItems,
+          items: {
+            create: req.body.prescriptionItems.map((it) => ({
+              medicineId: it.medicineId || null,
+              medicineName: it.medicineName,
+              dosage: it.dosage,
+              frequency: it.frequency,
+              durationDays: Number(it.durationDays || 5),
+              quantity: Number(it.quantity || 10),
+              instructions: it.instructions || null,
+            })),
+          },
+        },
+        include: { items: true },
+      });
+    }
+
+    return { visit: created, prescription };
   });
 
-  res.status(201).json({ success: true, message: 'OPD consultation recorded.', data: { visit } });
+  if (result.prescription) {
+    await prisma.notification.create({
+      data: {
+        role: 'PHARMACIST',
+        title: `New Prescription ${result.prescription.rxNumber}`,
+        message: `${result.prescription.items.length} medicine item(s) ordered from OPD consultation.`,
+        severity: 'INFO',
+      },
+    });
+  }
+
+  res.status(201).json({ success: true, message: 'OPD consultation recorded.', data: result });
 });
 
 export const listBedsAndWards = asyncHandler(async (req, res) => {

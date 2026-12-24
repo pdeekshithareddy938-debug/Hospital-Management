@@ -102,3 +102,11 @@ test('Phase 9 & 10 decimal money rounding and patient/billing permission boundar
   assert.equal(hasPermission(USER_ROLES.PATIENT, 'portal:self'), true);
   assert.equal(hasPermission(USER_ROLES.PATIENT, 'patients:read'), false);
 });
+
+test('Phase 11 Pharmacist permissions enforce clinical and billing separation', () => {
+  assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'pharmacy:manage'), true);
+  assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'pharmacy:dispense'), true);
+  assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'prescriptions:view'), true);
+  assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'prescriptions:write'), false);
+  assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'billing:manage'), false);
+});

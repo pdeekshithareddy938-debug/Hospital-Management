@@ -115,6 +115,20 @@ export const createOpdVisitSchema = z.object({
   diagnosis: z.string().optional().nullable(),
   treatmentPlan: z.string().optional().nullable(),
   followUpDate: z.string().optional().nullable(),
+  prescriptionNotes: z.string().optional().nullable(),
+  prescriptionItems: z
+    .array(
+      z.object({
+        medicineId: z.string().uuid().optional().nullable(),
+        medicineName: z.string().trim().min(1),
+        dosage: z.string().trim().min(1),
+        frequency: z.string().trim().min(1),
+        durationDays: z.coerce.number().int().positive().default(5),
+        quantity: z.coerce.number().int().positive().default(10),
+        instructions: z.string().optional().nullable(),
+      })
+    )
+    .optional(),
 });
 
 export const updateBedStatusSchema = z.object({
@@ -181,26 +195,132 @@ export const addMedicineSchema = z.object({
   genericName: z.string().trim().min(2),
   brandName: z.string().trim().min(2),
   category: z.string().optional(),
+  manufacturer: z.string().trim().optional().nullable(),
   dosageForm: z.string().optional(),
   strength: z.string().optional(),
+  unit: z.string().trim().optional(),
+  purchasePrice: z.coerce.number().nonnegative().optional(),
   unitPrice: z.coerce.number().positive(),
+  taxPct: z.coerce.number().min(0).max(40).optional(),
   reorderLevel: z.coerce.number().int().nonnegative().optional(),
+  storageInstructions: z.string().trim().optional().nullable(),
+  prescriptionRequired: z.boolean().optional(),
+  description: z.string().trim().optional().nullable(),
   batchNumber: z.string().optional(),
   expiryDate: z.string().optional(),
   quantity: z.coerce.number().int().nonnegative().optional(),
 });
 
-export const dispenseMedicineSchema = z.object({
-  batchId: z.string().uuid(),
+export const updateMedicineSchema = z.object({
+  genericName: z.string().trim().min(2).optional(),
+  brandName: z.string().trim().min(2).optional(),
+  category: z.string().optional(),
+  manufacturer: z.string().trim().optional().nullable(),
+  dosageForm: z.string().optional(),
+  strength: z.string().optional(),
+  unit: z.string().trim().optional(),
+  purchasePrice: z.coerce.number().nonnegative().optional(),
+  unitPrice: z.coerce.number().positive().optional(),
+  taxPct: z.coerce.number().min(0).max(40).optional(),
+  reorderLevel: z.coerce.number().int().nonnegative().optional(),
+  storageInstructions: z.string().trim().optional().nullable(),
+  prescriptionRequired: z.boolean().optional(),
+  description: z.string().trim().optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+
+export const medicineCategorySchema = z.object({
+  code: z.string().trim().min(2).optional(),
+  name: z.string().trim().min(2),
+  description: z.string().trim().optional().nullable(),
+});
+
+export const createBatchSchema = z.object({
+  medicineId: z.string().uuid(),
+  supplierId: z.string().uuid().optional().nullable(),
+  batchNumber: z.string().trim().min(2),
+  manufacturer: z.string().trim().optional().nullable(),
+  mfgDate: z.string().optional().nullable(),
+  expiryDate: z.string().trim().min(8),
   quantity: z.coerce.number().int().positive(),
+  purchasePrice: z.coerce.number().nonnegative().optional(),
+  sellingPrice: z.coerce.number().positive().optional(),
+});
+
+export const updateBatchSchema = z.object({
+  status: z.enum(['ACTIVE', 'QUARANTINED', 'RECALLED']).optional(),
+  notes: z.string().trim().optional().nullable(),
+  expiryDate: z.string().optional(),
+});
+
+export const rxStatusUpdateSchema = z.object({
+  status: z.enum(['RECEIVED', 'UNDER_REVIEW', 'READY_FOR_DISPENSING', 'ON_HOLD', 'CANCELLED', 'CLARIFICATION_REQUESTED']),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const dispenseMedicineSchema = z.object({
+  batchId: z.string().uuid().optional(),
+  quantity: z.coerce.number().int().positive().optional(),
   prescriptionId: z.string().uuid().optional().nullable(),
   patientId: z.string().uuid().optional().nullable(),
   createInvoice: z.boolean().optional(),
+  idempotencyKey: z.string().trim().max(120).optional().nullable(),
+  notes: z.string().trim().optional().nullable(),
+  items: z.array(
+    z.object({
+      prescriptionItemId: z.string().uuid().optional().nullable(),
+      medicineId: z.string().uuid().optional().nullable(),
+      batchId: z.string().uuid().optional().nullable(),
+      quantity: z.coerce.number().int().positive(),
+    })
+  ).optional(),
+});
+
+export const pharmacyStockAdjustSchema = z.object({
+  batchId: z.string().uuid(),
+  adjustmentType: z.enum(['STOCK_RECEIVED', 'STOCK_ISSUED', 'DAMAGED', 'EXPIRED_WRITE_OFF', 'QUARANTINE', 'TRANSFER', 'CORRECTION']),
+  quantity: z.coerce.number().int().positive(),
+  reason: z.string().trim().min(3),
+});
+
+export const pharmacyPoActionSchema = z.object({
+  status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'ORDERED', 'CANCELLED']),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const pharmacyPoReceiveSchema = z.object({
+  items: z.array(
+    z.object({
+      medicineId: z.string().uuid(),
+      batchNumber: z.string().trim().min(2),
+      expiryDate: z.string().trim().min(8),
+      receivedQty: z.coerce.number().int().nonnegative(),
+      damagedQty: z.coerce.number().int().nonnegative().default(0),
+      shortageQty: z.coerce.number().int().nonnegative().default(0),
+      purchasePrice: z.coerce.number().nonnegative().optional(),
+    })
+  ).min(1),
+  notes: z.string().trim().optional().nullable(),
 });
 
 export const returnMedicineSchema = z.object({
-  batchId: z.string().uuid(),
+  batchId: z.string().uuid().optional(),
+  batchNumber: z.string().trim().optional(),
+  medicineId: z.string().uuid().optional(),
   quantity: z.coerce.number().int().positive(),
+  returnType: z.enum(['PATIENT_RETURN', 'SUPPLIER_RETURN', 'DAMAGED', 'EXPIRED']).default('PATIENT_RETURN'),
+  reason: z.string().trim().min(3).default('Returned to pharmacy for inspection'),
+  refundAmount: z.coerce.number().nonnegative().optional(),
+});
+
+export const inspectReturnSchema = z.object({
+  decision: z.enum(['RESTOCK', 'DISCARD']),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const pharmacyAlertsConfigSchema = z.object({
+  expiryAlertDays: z.coerce.number().int().min(7).max(365).default(60),
+  lowStockDefault: z.coerce.number().int().min(1).max(500).default(30),
 });
 
 export const createInvoiceSchema = z.object({
@@ -452,19 +572,24 @@ export const createStockMovementSchema = z.object({
 });
 
 export const createSupplierSchema = z.object({
-  code: z.string().trim().min(2),
+  code: z.string().trim().min(2).optional(),
   name: z.string().trim().min(2),
   contactName: z.string().trim().optional().nullable(),
   phone: z.string().trim().optional().nullable(),
   email: z.string().trim().email().optional().nullable(),
   address: z.string().trim().optional().nullable(),
+  taxRegNo: z.string().trim().optional().nullable(),
+  suppliedCategories: z.string().trim().optional().nullable(),
+  outstandingPayable: z.coerce.number().nonnegative().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const createPurchaseOrderSchema = z.object({
   supplierId: z.string().uuid().optional().nullable(),
-  vendorName: z.string().trim().min(2),
+  vendorName: z.string().trim().min(2).optional(),
   itemsSummary: z.string().trim().min(2),
   totalValue: z.coerce.number().positive(),
+  status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'REQUESTED', 'APPROVED', 'ORDERED']).optional(),
 });
 
 export const createLabCatalogSchema = z.object({

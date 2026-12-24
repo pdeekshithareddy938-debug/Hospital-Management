@@ -8,9 +8,6 @@ import {
   updateLabOrderSchema,
   createRadiologyOrderSchema,
   updateRadiologyOrderSchema,
-  addMedicineSchema,
-  dispenseMedicineSchema,
-  returnMedicineSchema,
 } from '../validators/erpValidators.js';
 import {
   listLabOrders,
@@ -19,10 +16,6 @@ import {
   listRadiologyOrders,
   createRadiologyOrder,
   updateRadiologyOrder,
-  listPharmacyInventory,
-  addMedicineCatalogItem,
-  dispenseMedicineBatch,
-  returnMedicineBatch,
 } from '../controllers/diagnosticsPharmacyController.js';
 
 const router = Router();
@@ -35,10 +28,5 @@ router.patch('/lab-orders/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLE
 router.get('/radiology-orders', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.RADIOLOGIST, USER_ROLES.PATIENT), listRadiologyOrders);
 router.post('/radiology-orders', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.RADIOLOGIST), validateBody(createRadiologyOrderSchema), createRadiologyOrder);
 router.patch('/radiology-orders/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.RADIOLOGIST), validateBody(updateRadiologyOrderSchema), updateRadiologyOrder);
-
-router.get('/pharmacy/medicines', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.PHARMACIST, USER_ROLES.DOCTOR, USER_ROLES.INVENTORY_MANAGER), listPharmacyInventory);
-router.post('/pharmacy/medicines', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.PHARMACIST, USER_ROLES.INVENTORY_MANAGER), validateBody(addMedicineSchema), addMedicineCatalogItem);
-router.post('/pharmacy/dispense', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.PHARMACIST), validateBody(dispenseMedicineSchema), dispenseMedicineBatch);
-router.post('/pharmacy/returns', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.PHARMACIST), validateBody(returnMedicineSchema), returnMedicineBatch);
 
 export default router;
