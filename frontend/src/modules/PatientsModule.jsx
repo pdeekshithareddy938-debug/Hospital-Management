@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { QrCode, Search, UserPlus } from 'lucide-react';
 import { erpService } from '../services/erpService';
+import { useAuth } from '../context/AuthContext';
 import { Badge, Button, Card, Input, Modal } from '../components/ui';
 import { useToast } from '../context/ToastContext';
 import { formatDateOnly } from '../utilities/formatters';
 
 export function PatientsModule() {
+  const { sessionMode } = useAuth();
   const { addToast } = useToast();
   const [patients, setPatients] = useState([]);
   const [query, setQuery] = useState('');
@@ -13,6 +15,7 @@ export function PatientsModule() {
   const [consentFilter, setConsentFilter] = useState('');
   const [editTarget, setEditTarget] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -24,17 +27,39 @@ export function PatientsModule() {
     bloodGroup: 'O+',
     phone: '',
     email: '',
+    address: '',
+    emergencyContact: '',
+    emergencyPhone: '',
     allergies: '',
     existingDiseases: '',
     consentSigned: true,
   });
 
   const load = async (search = '') => {
+    if (sessionMode === 'sample_preview') {
+      setPatients([
+        {
+          id: 'demo-pat-1',
+          mrn: 'DEMO-PAT-0001',
+          firstName: 'Sample',
+          lastName: 'Patient',
+          gender: 'FEMALE',
+          bloodGroup: 'O+',
+          phone: '+91-90000-00011',
+          allergies: 'None recorded (Demo Preview)',
+          consentSigned: true,
+        },
+      ]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setLoadError('');
     try {
       const list = await erpService.listPatients(search);
-      setPatients(list);
+      setPatients(list || []);
     } catch (err) {
+      setLoadError(err.message || 'Unable to load patients.');
       addToast({ title: 'Load Patients Failed', message: err.message, tone: 'error' });
     } finally {
       setLoading(false);
@@ -43,7 +68,7 @@ export function PatientsModule() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [sessionMode]);
 
   const [duplicateAlert, setDuplicateAlert] = useState(null);
 
@@ -52,10 +77,31 @@ export function PatientsModule() {
     setSaving(true);
     setDuplicateAlert(null);
     try {
-      await erpService.createPatient({ ...form, allowDuplicate });
-      addToast({ title: 'Patient Registered', message: 'Unified MRN & QR token created.', tone: 'success' });
+      const res = await erpService.createPatient({
+        ...form,
+        email: form.email?.trim() || null,
+        bloodGroup: form.bloodGroup?.trim() || null,
+        allowDuplicate,
+      });
+      const created = res?.data?.patient;
+      addToast({ title: 'Patient Registered', message: created ? `Assigned Patient ID ${created.mrn}.` : 'Unified MRN & QR token created.', tone: 'success' });
       setModalOpen(false);
-      load(query);
+      setForm({
+        firstName: '',
+        lastName: '',
+        dateOfBirth: '1992-01-01',
+        gender: 'FEMALE',
+        bloodGroup: 'O+',
+        phone: '',
+        email: '',
+        address: '',
+        emergencyContact: '',
+        emergencyPhone: '',
+        allergies: '',
+        existingDiseases: '',
+        consentSigned: true,
+      });
+      await load(query);
     } catch (err) {
       if (err.status === 409 && err.details?.duplicate) {
         setDuplicateAlert(err.message);
@@ -143,6 +189,13 @@ export function PatientsModule() {
 
         {loading ? (
           <p className="py-8 text-center text-xs text-[#626A73]">Loading PostgreSQL patient records...</p>
+        ) : loadError ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20">
+            <p className="font-semibold">Error loading patients: {loadError}</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => load(query)}>Retry</Button>
+          </div>
+        ) : patients.length === 0 ? (
+          <p className="py-8 text-center text-xs text-[#626A73]">No matching patient records found. Click &quot;Register Patient&quot; to add one.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-[#E8EAED] dark:border-slate-800">
             <table className="min-w-full divide-y divide-[#E8EAED] text-left text-xs dark:divide-slate-800">
@@ -223,7 +276,11 @@ export function PatientsModule() {
             </select>
           </div>
           <Input id="p-phone" label="Phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <Input id="p-email" type="email" label="Email (Optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <Input id="p-bg" label="Blood Group" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} />
+          <Input id="p-ec" label="Emergency Contact Name" value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} />
+          <Input id="p-ep" label="Emergency Contact Phone" value={form.emergencyPhone} onChange={(e) => setForm({ ...form, emergencyPhone: e.target.value })} />
+          <Input id="p-addr" label="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           <Input id="p-allergy" label="Allergies" className="sm:col-span-2" value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} />
           <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>

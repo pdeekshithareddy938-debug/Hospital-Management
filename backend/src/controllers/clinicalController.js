@@ -4,6 +4,7 @@ import { resolveTenantScope } from '../middleware/roleMiddleware.js';
 import { ApiError } from '../utils/ApiError.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { emitHospitalEvent } from '../config/socket.js';
+import { generateNextPatientMrn } from '../utils/patientAccount.js';
 
 export const listPatients = asyncHandler(async (req, res) => {
   const { hospitalId, branchId } = resolveTenantScope(req);
@@ -63,13 +64,17 @@ export const createPatient = asyncHandler(async (req, res) => {
   }
 
   const patient = await prisma.$transaction(async (tx) => {
-    // Advisory transaction lock guarantees collision-free sequential MRNs under concurrent registrations
-    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(73601)');
-    const rows = await tx.$queryRawUnsafe(
-      `SELECT COALESCE(MAX(CAST(NULLIF(SUBSTRING(mrn FROM '([0-9]+)$'), '') AS BIGINT)), 0) AS max_num FROM "Patient"`
-    );
-    const nextNum = Number(rows?.[0]?.max_num || 0) + 1;
-    const mrn = `M360-PAT-${String(nextNum).padStart(4, '0')}`;
+    const mrn = await generateNextPatientMrn(tx);
+    const normalizedEmail = req.body.email?.trim().toLowerCase() || null;
+
+    let linkedUserId = null;
+    if (normalizedEmail) {
+      const existingPatientUser = await tx.user.findFirst({
+        where: { hospitalId, email: normalizedEmail, role: 'PATIENT', patientRecord: null },
+        select: { id: true },
+      });
+      if (existingPatientUser) linkedUserId = existingPatientUser.id;
+    }
 
     return tx.patient.create({
       data: {
@@ -77,13 +82,14 @@ export const createPatient = asyncHandler(async (req, res) => {
         branchId: targetBranch,
         mrn,
         qrToken: `QR-${mrn}-${Date.now()}`,
+        userId: linkedUserId,
         firstName: firstTrim,
         lastName: lastTrim,
         dateOfBirth: new Date(req.body.dateOfBirth),
         gender: req.body.gender,
         bloodGroup: req.body.bloodGroup || null,
         phone: phoneTrim,
-        email: req.body.email || null,
+        email: normalizedEmail,
         address: req.body.address || null,
         emergencyContact: req.body.emergencyContact || null,
         emergencyPhone: req.body.emergencyPhone || null,

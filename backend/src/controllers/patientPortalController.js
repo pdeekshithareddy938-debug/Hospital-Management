@@ -3,19 +3,49 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { emitHospitalEvent } from '../config/socket.js';
+import { ensurePatientRecordForUser, resolveOrLinkPatientForUser } from '../utils/patientAccount.js';
 
 async function resolveOwnPatient(req) {
-  const patient = await prisma.patient.findFirst({
-    where: { userId: req.user.id, hospitalId: req.user.hospitalId },
-  });
+  const patient = await resolveOrLinkPatientForUser(req.user);
   if (!patient) {
     throw new ApiError(404, 'No patient profile is linked to this account yet.');
   }
   return patient;
 }
 
+export const registerOwnPatientProfile = asyncHandler(async (req, res) => {
+  const patient = await prisma.$transaction((tx) =>
+    ensurePatientRecordForUser(tx, req.user, {
+      firstName: req.body.firstName || req.user.firstName,
+      lastName: req.body.lastName || req.user.lastName,
+      dateOfBirth: req.body.dateOfBirth,
+      gender: req.body.gender,
+      bloodGroup: req.body.bloodGroup,
+      phone: req.body.phone || req.user.phone,
+      email: req.body.email || req.user.email,
+      address: req.body.address,
+      emergencyContact: req.body.emergencyContact,
+      emergencyPhone: req.body.emergencyPhone,
+    })
+  );
+  if (!patient) throw new ApiError(400, 'Unable to initialize patient profile for this branch.');
+
+  await recordAuditLog({ userId: req.user.id, action: 'PATIENT_SELF_PROFILE_LINKED', resource: 'Patient', resourceId: patient.id, req });
+  res.status(201).json({ success: true, message: `Patient profile active (${patient.mrn}).`, data: { profile: patient } });
+});
+
 export const getPatientProfile = asyncHandler(async (req, res) => {
-  const patient = await resolveOwnPatient(req);
+  const patient = await resolveOrLinkPatientForUser(req.user);
+  if (!patient) {
+    const userAccount = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { firstName: true, lastName: true, email: true, username: true, phone: true, lastLoginAt: true, createdAt: true },
+    });
+    return res.status(200).json({
+      success: true,
+      data: { profile: null, userAccount, activity: [] },
+    });
+  }
   const [userAccount, photoRec, activity] = await Promise.all([
     prisma.user.findUnique({
       where: { id: req.user.id },

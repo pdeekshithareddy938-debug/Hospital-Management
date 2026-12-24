@@ -11,6 +11,7 @@ import {
 } from '../validators/erpValidators.js';
 import {
   getPatientProfile,
+  registerOwnPatientProfile,
   updatePatientProfile,
   listBookableDoctorsAndSlots,
   listOwnAppointments,
@@ -27,6 +28,7 @@ router.use(authenticate);
 router.use(authorizeRoles(USER_ROLES.PATIENT, USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT));
 
 router.get('/profile', getPatientProfile);
+router.post('/profile/register', validateBody(patientProfileUpdateSchema), registerOwnPatientProfile);
 router.patch('/profile', validateBody(patientProfileUpdateSchema), updatePatientProfile);
 
 router.get('/doctors', listBookableDoctorsAndSlots);

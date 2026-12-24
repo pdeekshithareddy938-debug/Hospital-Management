@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword } from '../utils/password.js';
 import { generateOpaqueToken, hashOpaqueToken, signAccessToken } from '../utils/jwt.js';
 import { recordAuditLog } from './auditService.js';
 import { PORTAL_LOGIN_CONFIG } from '../config/roles.js';
+import { ensurePatientRecordForUser } from '../utils/patientAccount.js';
 
 export function sanitizeUser(user) {
   return {
@@ -240,18 +241,24 @@ export async function registerUser(payload, req) {
 
   const passwordHash = await hashPassword(payload.password);
 
-  const user = await prisma.user.create({
-    data: {
-      hospitalId: targetHospitalId,
-      branchId: payload.branchId || req.user?.branchId || null,
-      email: normalized,
-      username: usernameNorm,
-      passwordHash,
-      firstName: payload.firstName.trim(),
-      lastName: payload.lastName.trim(),
-      phone: payload.phone || null,
-      role: payload.role,
-    },
+  const user = await prisma.$transaction(async (tx) => {
+    const createdUser = await tx.user.create({
+      data: {
+        hospitalId: targetHospitalId,
+        branchId: payload.branchId || req.user?.branchId || null,
+        email: normalized,
+        username: usernameNorm,
+        passwordHash,
+        firstName: payload.firstName.trim(),
+        lastName: payload.lastName.trim(),
+        phone: payload.phone || null,
+        role: payload.role,
+      },
+    });
+    if (createdUser.role === 'PATIENT') {
+      await ensurePatientRecordForUser(tx, createdUser);
+    }
+    return createdUser;
   });
 
   await recordAuditLog({
@@ -319,24 +326,14 @@ export async function registerPatientSelf(payload, req) {
       },
     });
 
-    const count = await tx.patient.count();
-    const mrn = `M360-PAT-${String(count + 1).padStart(4, '0')}`;
-
-    const patient = await tx.patient.create({
-      data: {
-        hospitalId: hospital.id,
-        branchId: branch.id,
-        mrn,
-        qrToken: `QR-${mrn}-${Date.now()}`,
-        userId: user.id,
-        firstName: payload.firstName.trim(),
-        lastName: payload.lastName.trim(),
-        dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : new Date('1995-01-01'),
-        gender: payload.gender || 'PREFER_NOT_TO_SAY',
-        phone: payload.phone.trim(),
-        email: normalized,
-        consentSigned: true,
-      },
+    const patient = await ensurePatientRecordForUser(tx, user, {
+      branchId: branch.id,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      dateOfBirth: payload.dateOfBirth,
+      gender: payload.gender,
+      phone: payload.phone,
+      email: normalized,
     });
 
     return { user, patient };

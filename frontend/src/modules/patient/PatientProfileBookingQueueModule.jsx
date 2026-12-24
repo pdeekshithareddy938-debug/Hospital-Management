@@ -1,17 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Calendar, Clock, KeyRound, RefreshCw, Search, ShieldCheck, Stethoscope, User, XCircle } from 'lucide-react';
 import { erpService } from '../../services/erpService';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, Input, Modal } from '../../components/ui';
 import { formatCurrency, formatDateOnly, formatDateTime } from '../../utilities/formatters';
 
 export function PatientProfileModule() {
+  const { user, sessionMode } = useAuth();
   const { addToast } = useToast();
-  const [data, setData] = useState({ profile: null, activity: [] });
+  const [data, setData] = useState({ profile: null, userAccount: null, activity: [] });
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
+  const [regForm, setRegForm] = useState({
+    firstName: user?.firstName || '',
+    lastName: user?.lastName || '',
+    dateOfBirth: '1995-01-01',
+    gender: 'FEMALE',
+    phone: user?.phone || '',
+    bloodGroup: '',
+    address: '',
+    emergencyContact: '',
+    emergencyPhone: '',
+  });
   const [form, setForm] = useState({
     phone: '',
     email: '',
@@ -22,7 +36,27 @@ export function PatientProfileModule() {
   });
 
   const loadProfile = useCallback(async () => {
+    if (sessionMode === 'sample_preview') {
+      setData({
+        profile: {
+          mrn: 'DEMO-PAT-0001',
+          firstName: user?.firstName || 'Demo',
+          lastName: user?.lastName || 'Patient',
+          dateOfBirth: '1992-05-14',
+          gender: 'FEMALE',
+          bloodGroup: 'O+',
+          phone: '+91-90000-00011',
+          email: user?.email || 'patient@demo.micro360.local',
+          username: user?.username || 'demo.patient',
+          createdAt: new Date().toISOString(),
+        },
+        activity: [],
+      });
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await erpService.getPatientSelfProfile();
       setData(res);
@@ -35,13 +69,21 @@ export function PatientProfileModule() {
           emergencyPhone: res.profile.emergencyPhone || '',
           photoUrl: res.profile.photoUrl || '',
         });
+      } else if (res.userAccount) {
+        setRegForm((r) => ({
+          ...r,
+          firstName: res.userAccount.firstName || user?.firstName || '',
+          lastName: res.userAccount.lastName || user?.lastName || '',
+          phone: res.userAccount.phone || '',
+        }));
       }
     } catch (err) {
+      setErrorMsg(err.message || 'Unable to load patient profile.');
       addToast(err.message || 'Unable to load patient profile.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, sessionMode, user]);
 
   useEffect(() => {
     loadProfile();
@@ -88,9 +130,56 @@ export function PatientProfileModule() {
     }
   };
 
+  const handleCompleteRegistration = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await erpService.registerPatientSelfProfile(regForm);
+      addToast(res?.message || 'Patient profile registered cleanly.', 'success');
+      await loadProfile();
+    } catch (err) {
+      addToast(err.message || 'Unable to complete patient registration.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const p = data.profile;
   if (loading) return <p className="text-sm text-ink-muted">Loading personal profile...</p>;
-  if (!p) return <Card title="Patient Profile"><p className="text-xs text-ink-muted">No patient record linked to this account.</p></Card>;
+  if (errorMsg) {
+    return (
+      <Card title="Patient Profile Error">
+        <p className="text-xs text-rose-600">{errorMsg}</p>
+        <Button size="sm" variant="outline" className="mt-3" onClick={loadProfile}>Retry</Button>
+      </Card>
+    );
+  }
+  if (!p) {
+    return (
+      <Card title="Complete Your Patient Registration" subtitle="Link your login account with a unique MICRO360 Patient ID (MRN).">
+        <form onSubmit={handleCompleteRegistration} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input label="First Name" required value={regForm.firstName} onChange={(e) => setRegForm({ ...regForm, firstName: e.target.value })} />
+          <Input label="Last Name" required value={regForm.lastName} onChange={(e) => setRegForm({ ...regForm, lastName: e.target.value })} />
+          <Input label="Mobile Number" required value={regForm.phone} onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })} />
+          <Input label="Date of Birth" type="date" required value={regForm.dateOfBirth} onChange={(e) => setRegForm({ ...regForm, dateOfBirth: e.target.value })} />
+          <div>
+            <label className="mb-1 block text-xs font-medium">Gender</label>
+            <select className="h-10 w-full rounded-lg border border-surface-border bg-white px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={regForm.gender} onChange={(e) => setRegForm({ ...regForm, gender: e.target.value })}>
+              <option value="FEMALE">Female</option>
+              <option value="MALE">Male</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <Input label="Blood Group (Optional)" value={regForm.bloodGroup} onChange={(e) => setRegForm({ ...regForm, bloodGroup: e.target.value })} placeholder="O+" />
+          <Input label="Emergency Contact Name" value={regForm.emergencyContact} onChange={(e) => setRegForm({ ...regForm, emergencyContact: e.target.value })} />
+          <Input label="Emergency Contact Phone" value={regForm.emergencyPhone} onChange={(e) => setRegForm({ ...regForm, emergencyPhone: e.target.value })} />
+          <div className="sm:col-span-2 flex justify-end pt-2">
+            <Button type="submit" loading={saving} icon={ShieldCheck}>Complete Registration & Generate Patient ID</Button>
+          </div>
+        </form>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -2,6 +2,7 @@ import { prisma } from '../config/database.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { emitHospitalEvent } from '../config/socket.js';
 import { ApiError } from '../utils/ApiError.js';
+import { generateNextPatientMrn } from '../utils/patientAccount.js';
 
 export const getPublicHomeData = asyncHandler(async (_req, res) => {
   const [hospital, branches, departments, doctors, notices, healthPackages, feedbacks, patientCount, availableBeds] =
@@ -69,8 +70,7 @@ export const bookPublicAppointment = asyncHandler(async (req, res) => {
     });
 
     if (!patient) {
-      const count = await tx.patient.count();
-      const mrn = `M360-PAT-${String(count + 1).padStart(4, '0')}`;
+      const mrn = await generateNextPatientMrn(tx);
       patient = await tx.patient.create({
         data: {
           hospitalId: hospital.id,

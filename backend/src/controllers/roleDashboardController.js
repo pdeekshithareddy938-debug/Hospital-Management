@@ -3,6 +3,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { resolveTenantScope } from '../middleware/roleMiddleware.js';
 import { PORTAL_LOGIN_CONFIG, USER_ROLES } from '../config/roles.js';
 import { ApiError } from '../utils/ApiError.js';
+import { resolveOrLinkPatientForUser } from '../utils/patientAccount.js';
 
 export const getRoleDashboard = asyncHandler(async (req, res) => {
   const portalKey = String(req.params.portalKey || '').toUpperCase();
@@ -696,7 +697,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   }
 
   // PATIENT
-  const patient = await prisma.patient.findFirst({ where: { userId: req.user.id } });
+  const patient = await resolveOrLinkPatientForUser(req.user);
   if (!patient) {
     return res.status(200).json({
       success: true,

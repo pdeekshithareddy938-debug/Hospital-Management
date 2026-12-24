@@ -213,6 +213,7 @@ export const erpService = {
 
   // Phase 10 Patient Portal APIs
   getPatientSelfProfile: () => apiRequest('/patient-portal/profile').then((r) => r.data),
+  registerPatientSelfProfile: (data) => apiRequest('/patient-portal/profile/register', { method: 'POST', body: JSON.stringify(data) }),
   updatePatientSelfProfile: (data) => apiRequest('/patient-portal/profile', { method: 'PATCH', body: JSON.stringify(data) }),
   listPatientBookableDoctors: (params = {}) => {
     const qs = new URLSearchParams();

@@ -195,7 +195,7 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
     }
     setRegBusy(true);
     try {
-      await registerPatient({
+      const res = await registerPatient({
         firstName: regForm.firstName.trim(),
         lastName: regForm.lastName.trim(),
         email: regForm.email.trim(),
@@ -203,9 +203,10 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
         phone: regForm.phone.trim(),
         password: regForm.password,
       });
+      const assignedMrn = res?.data?.mrn ? ` (${res.data.mrn})` : '';
       addToast({
         title: 'Patient Account Created',
-        message: 'Registered under PATIENT role. Please sign in.',
+        message: `Registered under PATIENT role${assignedMrn}. Signing in or ready for sign in.`,
         tone: 'success',
       });
       setValue('identifier', regForm.email.trim());
