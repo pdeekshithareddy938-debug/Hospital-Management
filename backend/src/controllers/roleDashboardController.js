@@ -54,6 +54,13 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       recentPatientsList,
       appointmentStatuses,
       wardsList,
+      emergencyCases,
+      scheduledSurgeries,
+      pendingLabs,
+      pendingRad,
+      pharmacyBatches,
+      invItems,
+      totalInvoices,
     ] = await Promise.all([
       prisma.patient.count({ where: { hospitalId, ...branchFilter } }),
       prisma.user.count({ where: { hospitalId, role: 'DOCTOR', isActive: true } }),
@@ -101,7 +108,20 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
         where: { branch: { hospitalId }, ...branchFilter },
         include: { beds: { select: { status: true } } },
       }),
+      prisma.emergencyCase.count({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['ACTIVE', 'IN_TREATMENT'] } } }),
+      prisma.surgerySchedule.count({ where: { ot: { branch: { hospitalId }, ...branchFilter }, status: { in: ['SCHEDULED', 'IN_PROGRESS'] } } }),
+      prisma.labOrder.count({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['ORDERED', 'SAMPLE_COLLECTED', 'PROCESSING'] } } }),
+      prisma.radiologyOrder.count({ where: { branch: { hospitalId }, ...branchFilter, status: { in: ['ORDERED', 'PROCESSING'] } } }),
+      prisma.pharmacyBatch.findMany({ where: { medicine: { branch: { hospitalId }, ...branchFilter } }, include: { medicine: { select: { reorderLevel: true } } } }),
+      prisma.inventoryItem.findMany({ where: { branch: { hospitalId }, ...branchFilter }, select: { stockQty: true, reorderLevel: true } }),
+      prisma.invoice.count({ where: { branch: { hospitalId }, ...branchFilter } }),
     ]);
+
+    const expiryThreshold = new Date(todayStart.getTime() + 60 * 86400000);
+    const pharmacyStockAlerts = pharmacyBatches.filter(
+      (b) => new Date(b.expiryDate) <= expiryThreshold || b.quantity <= (b.medicine?.reorderLevel || 20)
+    ).length;
+    const inventoryAlerts = invItems.filter((i) => i.stockQty <= i.reorderLevel).length;
 
     const pendingPayments = pendingInvoices.reduce(
       (s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)),
@@ -156,6 +176,12 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
           monthlyRevenue: Number(monthlyRevenueAgg._sum.amount || 0),
           pendingPayments,
           expenses: Number(expensesSum._sum.amount || 0),
+          emergencyCases,
+          scheduledSurgeries,
+          pendingInvestigations: pendingLabs + pendingRad,
+          pharmacyStockAlerts,
+          inventoryAlerts,
+          totalInvoices,
         },
         revenueTrend: monthBuckets.map(({ label, revenue, expenses }) => ({ label, revenue, expenses })),
         patientRegistrationTrend: monthBuckets.map(({ label, registrations }) => ({ label, registrations })),

@@ -20,7 +20,7 @@ const CSRF_COOKIE = 'micro360_csrf';
 function setAuthCookies(res, refreshToken, ttlMs, rememberMe) {
   const cookieBase = {
     secure: env.isProd,
-    sameSite: 'lax',
+    sameSite: env.isProd ? 'none' : 'lax',
     path: '/',
     ...(rememberMe ? { maxAge: ttlMs } : {}),
   };

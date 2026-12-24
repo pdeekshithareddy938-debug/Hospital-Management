@@ -148,6 +148,11 @@ export function RoleDashboardView({ portalKey }) {
       { label: 'Monthly Revenue', value: formatCurrency(m.monthlyRevenue || m.revenue || 0) },
       { label: 'Pending Payments', value: formatCurrency(m.pendingPayments || 0) },
       { label: 'Hospital Expenses', value: formatCurrency(m.expenses || 0) },
+      { label: 'Emergency Cases', value: m.emergencyCases ?? 0 },
+      { label: 'Scheduled Surgeries', value: m.scheduledSurgeries ?? 0 },
+      { label: 'Pending Investigations', value: m.pendingInvestigations ?? 0 },
+      { label: 'Pharmacy & Store Alerts', value: (m.pharmacyStockAlerts ?? 0) + (m.inventoryAlerts ?? 0) },
+      { label: 'Total Invoices', value: m.totalInvoices ?? 0 },
     ],
     DOCTOR: [
       { label: "Today's Appointments", value: m.todaysAppointments ?? 0 },

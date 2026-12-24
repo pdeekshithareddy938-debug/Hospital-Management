@@ -17,6 +17,8 @@ export function BedsIpdEmergencyModule({ view = 'beds' }) {
   const [openEmerg, setOpenEmerg] = useState(false);
   const [admitForm, setAdmitForm] = useState({ patientId: '', attendingDoctorId: '', bedId: '', admissionDiagnosis: '' });
   const [emergForm, setEmergForm] = useState({ walkInName: '', triageLevel: 'URGENT', chiefComplaint: '' });
+  const [emergTarget, setEmergTarget] = useState(null);
+  const [emergEdit, setEmergEdit] = useState({ triageLevel: 'URGENT', assignedDoctor: '', bedId: '', status: 'IN_TREATMENT', treatmentNotes: '', createInvoice: true });
 
   const load = async () => {
     try {
@@ -90,6 +92,22 @@ export function BedsIpdEmergencyModule({ view = 'beds' }) {
       load();
     } catch (err) {
       addToast({ title: 'Error', message: err.message, tone: 'error' });
+    }
+  };
+
+  const handleManageEmergency = async (e) => {
+    e.preventDefault();
+    if (!emergTarget) return;
+    try {
+      await erpService.updateEmergencyCase(emergTarget.id, {
+        ...emergEdit,
+        bedId: emergEdit.bedId || null,
+      });
+      addToast({ title: 'Emergency Care Updated', message: `${emergTarget.caseNo} updated & synced.`, tone: 'success' });
+      setEmergTarget(null);
+      load();
+    } catch (err) {
+      addToast({ title: 'Update Blocked', message: err.message, tone: 'error' });
     }
   };
 
@@ -173,16 +191,74 @@ export function BedsIpdEmergencyModule({ view = 'beds' }) {
       <Card title="Emergency & Trauma Cases">
         <div className="space-y-2">
           {emergencyCases.map((c) => (
-            <div key={c.id} className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/40 p-3 text-xs dark:border-rose-900/50 dark:bg-rose-950/20">
+            <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/40 p-3 text-xs dark:border-rose-900/50 dark:bg-rose-950/20">
               <div>
                 <p className="font-bold">{c.caseNo} — {c.walkInName || `${c.patient?.firstName} ${c.patient?.lastName}`}</p>
-                <p className="text-[#626A73] dark:text-slate-300">{c.chiefComplaint}</p>
+                <p className="text-[#626A73] dark:text-slate-300">
+                  {c.chiefComplaint} · Status: <strong>{c.status}</strong> {c.assignedDoctor ? `· Dr: ${c.assignedDoctor}` : ''} {c.bedCode ? `· Bed: ${c.bedCode}` : ''}
+                </p>
               </div>
-              <Badge tone="rose">{c.triageLevel}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge tone="rose">{c.triageLevel}</Badge>
+                {c.status !== 'DISCHARGED' && c.status !== 'RESOLVED' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEmergTarget(c);
+                      setEmergEdit({
+                        triageLevel: c.triageLevel,
+                        assignedDoctor: c.assignedDoctor || doctors[0]?.name || '',
+                        bedId: '',
+                        status: 'IN_TREATMENT',
+                        treatmentNotes: '',
+                        createInvoice: Boolean(c.patientId),
+                      });
+                    }}
+                  >
+                    Manage / Treat
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </div>
       </Card>
+
+      <Modal isOpen={Boolean(emergTarget)} onClose={() => setEmergTarget(null)} title={`Emergency Treatment · ${emergTarget?.caseNo || ''}`}>
+        <form onSubmit={handleManageEmergency} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Triage Level</label>
+              <select className="h-10 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={emergEdit.triageLevel} onChange={(e) => setEmergEdit((p) => ({ ...p, triageLevel: e.target.value }))}>
+                {['RESUSCITATION', 'EMERGENT', 'URGENT', 'LESS_URGENT', 'NON_URGENT'].map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Outcome / Status</label>
+              <select className="h-10 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={emergEdit.status} onChange={(e) => setEmergEdit((p) => ({ ...p, status: e.target.value }))}>
+                <option value="IN_TREATMENT">In Treatment</option>
+                <option value="ADMITTED">Admit to IPD / ICU</option>
+                <option value="DISCHARGED">Discharge & Release Bed</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Assigned Doctor" value={emergEdit.assignedDoctor} onChange={(e) => setEmergEdit((p) => ({ ...p, assignedDoctor: e.target.value }))} />
+            <div>
+              <label className="mb-1 block text-xs font-medium">Allocate Emergency/ICU Bed</label>
+              <select className="h-10 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={emergEdit.bedId} onChange={(e) => setEmergEdit((p) => ({ ...p, bedId: e.target.value }))}>
+                <option value="">Keep current ({emergTarget?.bedCode || 'None'})</option>
+                {wards.flatMap((w) => w.beds).filter((b) => b.status === 'AVAILABLE').map((b) => (
+                  <option key={b.id} value={b.id}>{b.bedNumber} ({b.bedType})</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <Input label="Stabilization / Treatment Notes" value={emergEdit.treatmentNotes} onChange={(e) => setEmergEdit((p) => ({ ...p, treatmentNotes: e.target.value }))} placeholder="IV fluids started, trauma assessment clear" />
+          <Button type="submit" className="w-full">Save Emergency Care & Update Billing</Button>
+        </form>
+      </Modal>
 
       {view === 'emergency' && <DepartmentStockPanel presetDept="EMERGENCY" />}
 

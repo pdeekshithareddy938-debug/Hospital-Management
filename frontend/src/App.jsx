@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -16,8 +17,8 @@ import { NurseLoginPage } from './pages/portals/NurseLoginPage';
 import { ReceptionLoginPage } from './pages/portals/ReceptionLoginPage';
 import { BillingLoginPage } from './pages/portals/BillingLoginPage';
 import { PatientLoginPage } from './pages/portals/PatientLoginPage';
-import { SubmoduleRouter } from './modules/SubmoduleRouter';
-import { RoleDashboardView } from './modules/RoleDashboardView';
+const SubmoduleRouter = lazy(() => import('./modules/SubmoduleRouter').then((m) => ({ default: m.SubmoduleRouter })));
+const RoleDashboardView = lazy(() => import('./modules/RoleDashboardView').then((m) => ({ default: m.RoleDashboardView })));
 import { ROLE_PORTAL_LIST } from './utilities/rolePortals';
 import { getDefaultPortalPath } from './utilities/roles';
 
@@ -63,7 +64,14 @@ export default function App() {
         <ToastProvider>
           <AuthProvider>
             <SocketProvider>
-              <Routes>
+              <Suspense
+                fallback={
+                  <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-xs font-semibold text-[#626A73] dark:bg-[#0B1320] dark:text-slate-300">
+                    Loading MICRO360 Workspace...
+                  </div>
+                }
+              >
+                <Routes>
                 {/* Public Hospital Website */}
                 <Route element={<PublicLayout />}>
                   <Route path="/" element={<HomePage />} />
@@ -128,7 +136,8 @@ export default function App() {
                 </Route>
 
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+                </Routes>
+              </Suspense>
             </SocketProvider>
           </AuthProvider>
         </ToastProvider>

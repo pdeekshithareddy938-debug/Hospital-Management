@@ -14,6 +14,7 @@ import {
   transferAdmissionSchema,
   dischargeSchema,
   createEmergencySchema,
+  updateEmergencyCaseSchema,
 } from '../validators/erpValidators.js';
 import {
   listPatients,
@@ -34,6 +35,7 @@ import {
   listEmergencyCases,
   createEmergencyCase,
 } from '../controllers/clinicalController.js';
+import { updateEmergencyCase } from '../controllers/emergencyOtController.js';
 
 const router = Router();
 router.use(authenticate);
@@ -69,5 +71,6 @@ router.post('/admissions/:id/discharge', authorizeRoles(USER_ROLES.SUPER_ADMIN, 
 
 router.get('/emergency', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.AMBULANCE_MANAGER), listEmergencyCases);
 router.post('/emergency', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.AMBULANCE_MANAGER), validateBody(createEmergencySchema), createEmergencyCase);
+router.patch('/emergency/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(updateEmergencyCaseSchema), updateEmergencyCase);
 
 export default router;

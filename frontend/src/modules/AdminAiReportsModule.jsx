@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { downloadCsv, formatDateTime } from '../utilities/formatters';
 import { SPECIALTY_MODULES } from '../utilities/navigation';
 import { DepartmentStockPanel } from './inventory/DeptStockInvoicesAssetsModule';
+import { OperationsOtAmbulanceModule } from './OperationsOtAmbulanceModule';
 
 export function AdminConsoleModule() {
   const { addToast } = useToast();
@@ -303,28 +304,22 @@ export function DepartmentLedgerModule({ fixedSlug = null }) {
 }
 
 export function DedicatedOpsModule({ kind }) {
+  if (kind === 'operation-theatre' || kind === 'ambulance') {
+    return <OperationsOtAmbulanceModule kind={kind} />;
+  }
   const [data, setData] = useState(null);
   useEffect(() => {
-    const fn =
-      kind === 'blood-bank'
-        ? erpService.listBloodBank
-        : kind === 'ambulance'
-        ? erpService.listAmbulanceFleet
-        : erpService.listOperationTheatres;
-    fn().then(setData).catch(() => {});
+    erpService.listBloodBank().then(setData).catch(() => {});
   }, [kind]);
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">
-        {kind === 'blood-bank' ? 'Blood Bank & Component Inventory' : kind === 'ambulance' ? 'Ambulance Fleet & Dispatch' : 'Operation Theatre Scheduling'}
-      </h1>
+      <h1 className="text-2xl font-bold">Blood Bank & Component Inventory</h1>
       <Card title="Live PostgreSQL Records">
         <pre className="overflow-x-auto text-xs text-[#172B3A] dark:text-slate-200">
           {JSON.stringify(data, null, 2)}
         </pre>
       </Card>
-      {kind === 'operation-theatre' && <DepartmentStockPanel presetDept="OT" />}
     </div>
   );
 }

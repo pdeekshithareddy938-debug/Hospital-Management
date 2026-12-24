@@ -468,4 +468,12 @@ export const erpService = {
     const query = qs.toString();
     return apiRequest(`/inventory/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
   },
+
+  // Phase 15 Emergency, OT & Ambulance Operations
+  updateEmergencyCase: (id, data) => apiRequest(`/emergency/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  upsertOperationTheatre: (data) => apiRequest('/operation-theatre/theatres', { method: 'POST', body: JSON.stringify(data) }),
+  scheduleSurgery: (data) => apiRequest('/operation-theatre/surgeries', { method: 'POST', body: JSON.stringify(data) }),
+  updateSurgeryWorkflow: (id, data) => apiRequest(`/operation-theatre/surgeries/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  dispatchAmbulance: (data) => apiRequest('/ambulance/dispatch', { method: 'POST', body: JSON.stringify(data) }),
+  completeAmbulanceDispatch: (id) => apiRequest(`/ambulance/dispatch/${id}`, { method: 'PATCH' }),
 };

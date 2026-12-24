@@ -1003,3 +1003,46 @@ export const assetActionSchema = z.object({
   notes: z.string().trim().min(3).max(500),
   nextScheduledAt: z.string().trim().optional().nullable(),
 });
+
+// Phase 15: Emergency, OT & Ambulance Integration Validators
+export const updateEmergencyCaseSchema = z.object({
+  triageLevel: z.enum(['RESUSCITATION', 'EMERGENT', 'URGENT', 'LESS_URGENT', 'NON_URGENT']).optional(),
+  assignedDoctor: z.string().trim().optional().nullable(),
+  bedId: z.string().uuid().optional().nullable(),
+  bedCode: z.string().trim().optional().nullable(),
+  status: z.enum(['ACTIVE', 'IN_TREATMENT', 'ADMITTED', 'DISCHARGED', 'RESOLVED']).optional(),
+  treatmentNotes: z.string().trim().max(1000).optional().nullable(),
+  createInvoice: z.boolean().optional(),
+  emergencyFee: z.coerce.number().nonnegative().optional(),
+});
+
+export const upsertOtSchema = z.object({
+  otCode: z.string().trim().min(2).max(20),
+  name: z.string().trim().min(2).max(120),
+  status: z.enum(['AVAILABLE', 'IN_SURGERY', 'CLEANING', 'MAINTENANCE']).default('AVAILABLE'),
+});
+
+export const scheduleSurgerySchema = z.object({
+  otId: z.string().uuid(),
+  patientId: z.string().uuid(),
+  procedureName: z.string().trim().min(3).max(160),
+  surgeonName: z.string().trim().min(2).max(120),
+  anaesthetist: z.string().trim().min(2).max(120),
+  scheduledStart: z.string().trim().min(8),
+  consentVerified: z.boolean().optional(),
+  createInvoice: z.boolean().optional(),
+  otFee: z.coerce.number().nonnegative().optional(),
+});
+
+export const updateSurgeryWorkflowSchema = z.object({
+  status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'RECOVERY', 'COMPLETED', 'CANCELLED']).optional(),
+  checklistPassed: z.boolean().optional(),
+  postOpNotes: z.string().trim().max(1500).optional().nullable(),
+});
+
+export const ambulanceDispatchSchema = z.object({
+  ambulanceId: z.string().uuid(),
+  callerName: z.string().trim().min(2).max(120),
+  pickupLocation: z.string().trim().min(3).max(300),
+  priority: z.enum(['EMERGENCY', 'URGENT', 'TRANSFER']).default('EMERGENCY'),
+});

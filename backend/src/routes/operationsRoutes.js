@@ -3,7 +3,14 @@ import { authenticate } from '../middleware/authMiddleware.js';
 import { authorizeRoles } from '../middleware/roleMiddleware.js';
 import { validateBody } from '../middleware/validateMiddleware.js';
 import { ALL_ROLES, USER_ROLES } from '../config/roles.js';
-import { createModuleRecordSchema, updateModuleRecordSchema } from '../validators/erpValidators.js';
+import {
+  createModuleRecordSchema,
+  updateModuleRecordSchema,
+  upsertOtSchema,
+  scheduleSurgerySchema,
+  updateSurgeryWorkflowSchema,
+  ambulanceDispatchSchema,
+} from '../validators/erpValidators.js';
 import {
   getCommandCenterOverview,
   getAiAdvisoryInsights,
@@ -19,6 +26,13 @@ import {
   listOperationTheatres,
 } from '../controllers/operationsController.js';
 import { getRoleDashboard } from '../controllers/roleDashboardController.js';
+import {
+  upsertOperationTheatre,
+  scheduleSurgery,
+  updateSurgeryWorkflow,
+  dispatchAmbulance,
+  completeAmbulanceDispatch,
+} from '../controllers/emergencyOtController.js';
 
 const router = Router();
 router.use(authenticate);
@@ -32,7 +46,13 @@ router.get('/ai-intelligence/insights', authorizeRoles(USER_ROLES.SUPER_ADMIN, U
 
 router.get('/blood-bank/units', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.BLOOD_BANK_TECHNICIAN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), listBloodBankUnits);
 router.get('/ambulance/fleet', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), listAmbulanceFleet);
+router.post('/ambulance/dispatch', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), validateBody(ambulanceDispatchSchema), dispatchAmbulance);
+router.patch('/ambulance/dispatch/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), completeAmbulanceDispatch);
+
 router.get('/operation-theatre/schedule', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.OT_MANAGER, USER_ROLES.DOCTOR, USER_ROLES.NURSE), listOperationTheatres);
+router.post('/operation-theatre/theatres', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.OT_MANAGER), validateBody(upsertOtSchema), upsertOperationTheatre);
+router.post('/operation-theatre/surgeries', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.OT_MANAGER, USER_ROLES.DOCTOR), validateBody(scheduleSurgerySchema), scheduleSurgery);
+router.patch('/operation-theatre/surgeries/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.OT_MANAGER, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(updateSurgeryWorkflowSchema), updateSurgeryWorkflow);
 
 router.get('/portals/role-dashboard/:portalKey', getRoleDashboard);
 router.get('/portals/:portalId/summary', getPortalSummary);

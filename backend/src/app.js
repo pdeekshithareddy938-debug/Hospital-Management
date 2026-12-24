@@ -9,14 +9,18 @@ import apiV1Routes from './routes/index.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
 
-const allowedOrigins = new Set([env.clientUrl, 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175']);
+const allowedOrigins = new Set([
+  ...env.corsOrigins,
+  ...(env.isProd ? [] : ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175']),
+]);
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin) || (env.nodeEnv === 'development' && origin.startsWith('http://localhost:'))) {
+      if (!origin || allowedOrigins.has(origin) || (!env.isProd && origin.startsWith('http://localhost:'))) {
         return callback(null, true);
       }
       return callback(new Error('CORS origin rejected'));
