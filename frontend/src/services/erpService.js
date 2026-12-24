@@ -407,4 +407,65 @@ export const erpService = {
   createModuleRecord: (slug, data) => apiRequest(`/modules/${slug}/records`, { method: 'POST', body: JSON.stringify(data) }),
   updateModuleRecord: (slug, id, data) => apiRequest(`/modules/${slug}/records/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteModuleRecord: (slug, id) => apiRequest(`/modules/${slug}/records/${id}`, { method: 'DELETE' }),
+
+  // Phase 14 Complete Inventory, Procurement, Supplier & Asset Management APIs
+  getInventoryDashboard: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/inventory/dashboard${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+  getInventoryAlerts: () => apiRequest('/inventory/alerts').then((r) => r.data),
+  handleInventoryAlertAction: (data) => apiRequest('/inventory/alerts/action', { method: 'POST', body: JSON.stringify(data) }),
+  listInventoryCategories: () => apiRequest('/inventory/categories').then((r) => r.data.categories),
+  upsertInventoryCategory: (data) => apiRequest('/inventory/categories', { method: 'POST', body: JSON.stringify(data) }),
+  listInventoryItems: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/inventory/items${query ? `?${query}` : ''}`).then((r) => r.data.items);
+  },
+  createInventoryItemFull: (data) => apiRequest('/inventory/items', { method: 'POST', body: JSON.stringify(data) }),
+  updateInventoryItemFull: (id, data) => apiRequest(`/inventory/items/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listInventoryBatches: (inventoryItemId = '') =>
+    apiRequest(`/inventory/batches${inventoryItemId ? `?inventoryItemId=${encodeURIComponent(inventoryItemId)}` : ''}`).then((r) => r.data.batches),
+  createInventoryBatch: (data) => apiRequest('/inventory/batches', { method: 'POST', body: JSON.stringify(data) }),
+  updateInventoryBatch: (id, data) => apiRequest(`/inventory/batches/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listDepartmentStocks: (department = '') =>
+    apiRequest(`/inventory/department-stock${department ? `?department=${encodeURIComponent(department)}` : ''}`).then((r) => r.data),
+  listInventoryMovements: (movementType = '') =>
+    apiRequest(`/inventory/movements${movementType ? `?movementType=${encodeURIComponent(movementType)}` : ''}`).then((r) => r.data.movements),
+  recordInventoryStockTxn: (data) => apiRequest('/inventory/stock-transaction', { method: 'POST', body: JSON.stringify(data) }),
+  listSuppliersFull: (q = '') => apiRequest(`/inventory/suppliers${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => r.data.suppliers),
+  createSupplierFull: (data) => apiRequest('/inventory/suppliers', { method: 'POST', body: JSON.stringify(data) }),
+  updateSupplierFull: (id, data) => apiRequest(`/inventory/suppliers/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getSupplierProfile: (id) => apiRequest(`/inventory/suppliers/${id}`).then((r) => r.data.supplier),
+  listPurchaseRequests: (status = '') =>
+    apiRequest(`/inventory/purchase-requests${status ? `?status=${encodeURIComponent(status)}` : ''}`).then((r) => r.data.purchaseRequests),
+  createPurchaseRequest: (data) => apiRequest('/inventory/purchase-requests', { method: 'POST', body: JSON.stringify(data) }),
+  decidePurchaseRequest: (id, data) => apiRequest(`/inventory/purchase-requests/${id}/decide`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listPurchaseOrdersFull: () => apiRequest('/inventory/purchase-orders').then((r) => r.data.purchaseOrders),
+  createPurchaseOrderFull: (data) => apiRequest('/inventory/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
+  updatePurchaseOrderStatusFull: (id, data) => apiRequest(`/inventory/purchase-orders/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listGoodsReceipts: () => apiRequest('/inventory/grn').then((r) => r.data.grns),
+  createGoodsReceipt: (data) => apiRequest('/inventory/grn', { method: 'POST', body: JSON.stringify(data) }),
+  listSupplierInvoices: () => apiRequest('/inventory/supplier-invoices').then((r) => r.data.invoices),
+  createSupplierInvoice: (data) => apiRequest('/inventory/supplier-invoices', { method: 'POST', body: JSON.stringify(data) }),
+  recordSupplierPayment: (id, data) => apiRequest(`/inventory/supplier-invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(data) }),
+  listAssets: (department = '') =>
+    apiRequest(`/inventory/assets${department ? `?department=${encodeURIComponent(department)}` : ''}`).then((r) => r.data.assets),
+  createAsset: (data) => apiRequest('/inventory/assets', { method: 'POST', body: JSON.stringify(data) }),
+  performAssetAction: (id, data) => apiRequest(`/inventory/assets/${id}/action`, { method: 'POST', body: JSON.stringify(data) }),
+  getInventoryReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/inventory/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
 };

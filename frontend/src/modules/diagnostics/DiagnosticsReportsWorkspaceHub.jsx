@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, FileBarChart2, FlaskConical, Printer, RefreshCw, Scan, TestTube2 } from 'lucide-react';
+import { Boxes, Download, FileBarChart2, FlaskConical, Printer, RefreshCw, Scan, TestTube2 } from 'lucide-react';
 import { erpService } from '../../services/erpService';
 import { useToast } from '../../context/ToastContext';
 import { Button, Card, Input } from '../../components/ui';
@@ -7,6 +7,7 @@ import { downloadCsv } from '../../utilities/formatters';
 import { LabDashboardPanel, LabCatalogModule } from './LabDashboardCatalogModule';
 import { LabOrdersSampleResultsModule } from './LabOrdersSampleResultsModule';
 import { RadiologyDashboardAndCatalog, RadiologyWorkflowModule } from './RadiologyManagementModule';
+import { DepartmentStockPanel } from '../inventory/DeptStockInvoicesAssetsModule';
 
 const REPORT_TYPES = [
   { id: 'daily-lab', label: 'Daily Lab Summary' },
@@ -126,6 +127,7 @@ const HUB_TABS = [
   { id: 'lab-catalog', label: 'Lab Test Catalogue', icon: FileBarChart2 },
   { id: 'radiology-workflow', label: 'Radiology Workflow & Scheduling', icon: Scan },
   { id: 'imaging-catalog', label: 'Imaging Catalogue & Stats', icon: Scan },
+  { id: 'dept-supplies', label: 'Lab/Radiology Supplies', icon: Boxes },
   { id: 'reports', label: 'Diagnostics Reports', icon: FileBarChart2 },
 ];
 
@@ -170,6 +172,7 @@ export function DiagnosticsWorkspaceHub({ initialTab = 'lab-dashboard', modality
           <RadiologyDashboardAndCatalog mode="catalog" />
         </div>
       )}
+      {tab === 'dept-supplies' && <DepartmentStockPanel presetDept="LABORATORY" />}
       {tab === 'reports' && <DiagnosticsReportsPanel />}
     </div>
   );

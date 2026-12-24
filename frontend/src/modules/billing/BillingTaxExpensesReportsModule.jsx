@@ -5,6 +5,7 @@ import { erpService } from '../../services/erpService';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, Input } from '../../components/ui';
 import { downloadCsv, formatCurrency, formatDateTime } from '../../utilities/formatters';
+import { SupplierInvoicesAndAssetsPanel } from '../inventory/DeptStockInvoicesAssetsModule';
 
 export function BillingTaxDiscountsModule() {
   const { addToast } = useToast();
@@ -150,8 +151,9 @@ export function BillingExpensesModule() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <Card title="Record Hospital Expense" className="lg:col-span-4">
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card title="Record Hospital Expense" className="lg:col-span-4">
         <form onSubmit={handleCreate} className="space-y-3">
           <div>
             <label className="mb-1 block text-xs font-medium">Expense Category</label>
@@ -197,6 +199,8 @@ export function BillingExpensesModule() {
           </div>
         )}
       </Card>
+      </div>
+      <SupplierInvoicesAndAssetsPanel />
     </div>
   );
 }

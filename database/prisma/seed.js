@@ -233,6 +233,16 @@ async function main() {
       branchId: mainBranch.id,
       phone: '+91-90000-00011',
     },
+    {
+      email: 'inventory@micro360.local',
+      username: 'inventory.vikram',
+      passwordHash: staffHash,
+      firstName: 'Vikram',
+      lastName: 'Mehta',
+      role: 'INVENTORY_MANAGER',
+      branchId: mainBranch.id,
+      phone: '+91-90000-00013',
+    },
   ];
 
   const usersByEmail = {};
@@ -597,7 +607,7 @@ async function main() {
     create: { code: 'INV-CLIN', name: 'Clinical Consumables', description: 'Sterile surgical and ward supplies' },
   });
 
-  await prisma.supplier.upsert({
+  const supMed = await prisma.supplier.upsert({
     where: { hospitalId_code: { hospitalId: hospital.id, code: 'SUP-MED-01' } },
     update: {},
     create: {
@@ -606,6 +616,52 @@ async function main() {
       name: 'Apex Healthcare Distributors (Sample)',
       contactName: 'Sample Vendor Contact',
       phone: '+91-80-4100-2200',
+      category: 'Medical & Surgical Supplies',
+      paymentTerms: 'Net 30',
+    },
+  });
+
+  await prisma.inventoryItem.upsert({
+    where: { branchId_itemCode: { branchId: mainBranch.id, itemCode: 'ITM-GLV-01' } },
+    update: {},
+    create: {
+      branchId: mainBranch.id,
+      supplierId: supMed.id,
+      itemCode: 'ITM-GLV-01',
+      name: 'Sterile Surgical Gloves (Size 7.5)',
+      category: 'OT Consumables',
+      itemType: 'CONSUMABLE',
+      unit: 'Box',
+      sku: 'GLV-75-STERILE',
+      stockQty: 120,
+      minStockLevel: 25,
+      maxStockLevel: 500,
+      reorderLevel: 35,
+      unitCost: 420,
+      purchasePrice: 420,
+      storageLocation: 'Central Medical Store',
+      departmentCode: 'OT',
+    },
+  });
+
+  await prisma.assetEquipment.upsert({
+    where: { assetCode: 'AST-MON-001' },
+    update: {},
+    create: {
+      branchId: mainBranch.id,
+      assetCode: 'AST-MON-001',
+      name: 'Multi-Parameter ICU Patient Monitor',
+      category: 'Patient Monitors',
+      manufacturer: 'Philips Medical (Sample)',
+      model: 'IntelliVue MX450',
+      serialNumber: 'SN-M360-ICU-001',
+      purchaseCost: 240000,
+      supplierId: supMed.id,
+      assignedDepartment: 'ICU',
+      location: 'ICU-01 Bedside',
+      condition: 'EXCELLENT',
+      status: 'OPERATIONAL',
+      nextMaintenanceAt: new Date(Date.now() + 90 * 86400000),
     },
   });
 

@@ -4,6 +4,7 @@ import { erpService } from '../services/erpService';
 import { Badge, Button, Card, Input, Modal } from '../components/ui';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency } from '../utilities/formatters';
+import { DepartmentStockPanel } from './inventory/DeptStockInvoicesAssetsModule';
 
 export function BedsIpdEmergencyModule({ view = 'beds' }) {
   const { addToast } = useToast();
@@ -182,6 +183,8 @@ export function BedsIpdEmergencyModule({ view = 'beds' }) {
           ))}
         </div>
       </Card>
+
+      {view === 'emergency' && <DepartmentStockPanel presetDept="EMERGENCY" />}
 
       <Modal isOpen={openAdmit} onClose={() => setOpenAdmit(false)} title="Admit Patient (Transactional Bed Lock)">
         <form onSubmit={handleAdmit} className="space-y-3">

@@ -6,6 +6,7 @@ import { Badge, Button, Card, Input } from '../components/ui';
 import { useToast } from '../context/ToastContext';
 import { downloadCsv, formatDateTime } from '../utilities/formatters';
 import { SPECIALTY_MODULES } from '../utilities/navigation';
+import { DepartmentStockPanel } from './inventory/DeptStockInvoicesAssetsModule';
 
 export function AdminConsoleModule() {
   const { addToast } = useToast();
@@ -323,6 +324,7 @@ export function DedicatedOpsModule({ kind }) {
           {JSON.stringify(data, null, 2)}
         </pre>
       </Card>
+      {kind === 'operation-theatre' && <DepartmentStockPanel presetDept="OT" />}
     </div>
   );
 }

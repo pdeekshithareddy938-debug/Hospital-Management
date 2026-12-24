@@ -125,3 +125,12 @@ test('Phase 12 Laboratory & Radiology permissions isolate diagnostics from presc
   assert.equal(hasPermission(USER_ROLES.DOCTOR, 'lab:order'), true);
   assert.equal(hasPermission(USER_ROLES.DOCTOR, 'radiology:order'), true);
 });
+
+test('Phase 14 Inventory Manager permissions isolate procurement from clinical prescribing', () => {
+  assert.equal(hasPermission(USER_ROLES.INVENTORY_MANAGER, 'inventory:manage'), true);
+  assert.equal(hasPermission(USER_ROLES.INVENTORY_MANAGER, 'procurement:manage'), true);
+  assert.equal(hasPermission(USER_ROLES.INVENTORY_MANAGER, 'vendors:manage'), true);
+  assert.equal(hasPermission(USER_ROLES.INVENTORY_MANAGER, 'prescriptions:write'), false);
+  assert.equal(hasPermission(USER_ROLES.INVENTORY_MANAGER, 'billing:manage'), false);
+  assert.equal(hasPermission(USER_ROLES.PATIENT, 'inventory:manage'), false);
+});

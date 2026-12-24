@@ -4,6 +4,7 @@ import { erpService } from '../../services/erpService';
 import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, Input, Modal } from '../../components/ui';
 import { PharmacyWorkspaceHub } from '../pharmacy/PharmacyProcurementReturnsReportsModule';
+import { InventoryWorkspaceHub } from '../inventory/InventoryReportsWorkspaceHub';
 import { formatCurrency, formatDateOnly, formatDateTime } from '../../utilities/formatters';
 
 export function PharmacyInventoryAdminModule({ defaultTab = 'pharmacy' }) {
@@ -168,79 +169,7 @@ export function PharmacyInventoryAdminModule({ defaultTab = 'pharmacy' }) {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" icon={Plus} onClick={() => setItemOpen(true)}>Add Inventory Item</Button>
-            <Button size="sm" variant="outline" icon={Plus} onClick={() => setMoveOpen(true)}>Record Stock Movement</Button>
-            <Button size="sm" variant="outline" icon={Plus} onClick={() => setSupOpen(true)}>Add Supplier</Button>
-            <Button size="sm" variant="outline" icon={Plus} onClick={() => setPoOpen(true)}>Create Purchase Order</Button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <Card title={`Inventory Items (${overview?.inventoryItems?.length || 0})`} className="lg:col-span-7">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E8EAED] text-[11px] uppercase text-[#626A73] dark:border-slate-800">
-                      <th className="py-2 pr-3">Code / Name</th>
-                      <th className="py-2 pr-3">Category</th>
-                      <th className="py-2 pr-3">Qty</th>
-                      <th className="py-2 pr-3">Unit Cost</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E8EAED] dark:divide-slate-800">
-                    {(overview?.inventoryItems || []).map((i) => (
-                      <tr key={i.id}>
-                        <td className="py-2 pr-3 font-semibold">{i.itemCode} — {i.name}</td>
-                        <td className="py-2 pr-3">{i.category}</td>
-                        <td className="py-2 pr-3">
-                          <Badge tone={i.stockQty <= i.reorderLevel ? 'rose' : 'success'}>{i.stockQty}</Badge>
-                        </td>
-                        <td className="py-2 pr-3">{formatCurrency(i.unitCost)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-
-            <Card title={`Recent Stock Movements (${overview?.stockMovements?.length || 0})`} className="lg:col-span-5">
-              {(overview?.stockMovements || []).length === 0 ? (
-                <p className="text-xs text-[#626A73]">No stock movements logged yet.</p>
-              ) : (
-                <div className="space-y-2 text-xs">
-                  {overview.stockMovements.map((mv) => (
-                    <div key={mv.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                      <span><Badge tone={mv.movementType === 'IN' ? 'success' : 'amber'}>{mv.movementType}</Badge> {mv.inventoryItem?.name} (x{mv.quantity})</span>
-                      <span className="text-[11px] text-[#626A73]">{formatDateTime(mv.movedAt)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Card title={`Approved Suppliers (${overview?.suppliers?.length || 0})`}>
-              {(overview?.suppliers || []).map((sup) => (
-                <div key={sup.id} className="mb-2 flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 text-xs dark:border-slate-800">
-                  <span><strong>{sup.name}</strong> ({sup.code})</span>
-                  <span className="text-[#626A73]">{sup.phone || sup.email || '-'}</span>
-                </div>
-              ))}
-            </Card>
-            <Card title={`Purchase Orders (${overview?.purchaseOrders?.length || 0})`}>
-              {(overview?.purchaseOrders || []).length === 0 ? (
-                <p className="text-xs text-[#626A73]">No purchase orders logged yet.</p>
-              ) : (
-                overview.purchaseOrders.map((po) => (
-                  <div key={po.id} className="mb-2 flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 text-xs dark:border-slate-800">
-                    <span><strong>{po.poNumber}</strong> • {po.vendorName}</span>
-                    <Badge tone="brand">{formatCurrency(po.totalValue)} • {po.status}</Badge>
-                  </div>
-                ))
-              )}
-            </Card>
-          </div>
+          <InventoryWorkspaceHub initialTab="dashboard" />
         </div>
       )}
 

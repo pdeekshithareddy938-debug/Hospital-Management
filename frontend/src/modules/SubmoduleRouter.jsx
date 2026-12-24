@@ -64,6 +64,7 @@ import {
 } from './patient/PatientRecordsPrescriptionsReportsModule';
 import { PharmacyWorkspaceHub } from './pharmacy/PharmacyProcurementReturnsReportsModule';
 import { DiagnosticsWorkspaceHub } from './diagnostics/DiagnosticsReportsWorkspaceHub';
+import { InventoryWorkspaceHub } from './inventory/InventoryReportsWorkspaceHub';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -158,10 +159,22 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     if (submodule.slug === 'expiry-management' || submodule.slug === 'low-stock-alerts') return <PharmacyWorkspaceHub initialTab="alerts" />;
     if (submodule.slug === 'pharmacy-stock') return <PharmacyWorkspaceHub initialTab="stock" />;
     if (submodule.slug === 'pharmacy-returns') return <PharmacyWorkspaceHub initialTab="returns" />;
-    if (submodule.slug === 'supplier-management' || submodule.slug === 'purchase-orders' || submodule.slug === 'goods-receiving' || submodule.slug === 'purchase-requests') {
-      return <PharmacyWorkspaceHub initialTab="suppliers" />;
+    if (submodule.slug === 'supplier-management' || submodule.slug === 'vendor-management') {
+      return <InventoryWorkspaceHub initialTab="suppliers" />;
     }
-    if (submodule.slug === 'procurement-reports') return <PharmacyWorkspaceHub initialTab="reports" />;
+    if (['purchase-requests', 'purchase-orders', 'goods-receiving'].includes(submodule.slug)) {
+      return <InventoryWorkspaceHub initialTab="procurement-grn" />;
+    }
+    if (['inventory-management', 'medical-inventory', 'non-medical-inventory', 'stock-audits'].includes(submodule.slug)) {
+      return <InventoryWorkspaceHub initialTab="items-batches" />;
+    }
+    if (submodule.slug === 'stock-transfers') {
+      return <InventoryWorkspaceHub initialTab="dept-stock" />;
+    }
+    if (['equipment-management', 'biomedical-engineering', 'equipment-maintenance', 'equipment-calibration'].includes(submodule.slug)) {
+      return <InventoryWorkspaceHub initialTab="invoices-assets" />;
+    }
+    if (submodule.slug === 'procurement-reports') return <InventoryWorkspaceHub initialTab="reports" />;
   }
 
   if (portal.id === 'diagnostics-clinical') {

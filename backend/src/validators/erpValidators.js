@@ -798,3 +798,208 @@ export const nurseDischargePrepSchema = z.object({
   nursingCleared: z.boolean().default(false),
   handoverNotes: z.string().trim().optional().nullable(),
 });
+
+// Phase 14: Complete Inventory, Procurement, Supplier & Asset Validators
+export const inventoryCategorySchema = z.object({
+  code: z.string().trim().min(2).max(32),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).optional().nullable(),
+});
+
+export const inventoryItemFullSchema = z.object({
+  itemCode: z.string().trim().min(2).max(40),
+  name: z.string().trim().min(2).max(160),
+  category: z.string().trim().min(2),
+  categoryId: z.string().uuid().optional().nullable(),
+  description: z.string().trim().max(500).optional().nullable(),
+  manufacturer: z.string().trim().max(120).optional().nullable(),
+  brand: z.string().trim().max(120).optional().nullable(),
+  itemType: z.string().trim().default('CONSUMABLE'),
+  unit: z.string().trim().default('Unit'),
+  sku: z.string().trim().max(64).optional().nullable(),
+  stockQty: z.coerce.number().int().nonnegative().default(0),
+  minStockLevel: z.coerce.number().int().nonnegative().default(10),
+  maxStockLevel: z.coerce.number().int().positive().default(500),
+  reorderLevel: z.coerce.number().int().nonnegative().default(20),
+  unitCost: z.coerce.number().nonnegative(),
+  purchasePrice: z.coerce.number().nonnegative().optional().nullable(),
+  sellingPrice: z.coerce.number().nonnegative().optional().nullable(),
+  storageLocation: z.string().trim().default('Central Medical Store'),
+  departmentCode: z.string().trim().default('CENTRAL_STORE'),
+  supplierId: z.string().uuid().optional().nullable(),
+  isActive: z.boolean().default(true),
+  batchNumber: z.string().trim().optional().nullable(),
+  expiryDate: z.string().trim().optional().nullable(),
+  mfgDate: z.string().trim().optional().nullable(),
+});
+
+export const inventoryItemUpdateSchema = inventoryItemFullSchema.omit({ itemCode: true }).partial();
+
+export const inventoryBatchCreateSchema = z.object({
+  inventoryItemId: z.string().uuid(),
+  supplierId: z.string().uuid().optional().nullable(),
+  batchNumber: z.string().trim().min(2).max(64),
+  purchaseDate: z.string().trim().optional().nullable(),
+  mfgDate: z.string().trim().optional().nullable(),
+  expiryDate: z.string().trim().optional().nullable(),
+  receivedQty: z.coerce.number().int().positive(),
+  unitCost: z.coerce.number().nonnegative().optional(),
+  storageLocation: z.string().trim().optional().nullable(),
+});
+
+export const inventoryBatchActionSchema = z.object({
+  action: z.enum(['QUARANTINE', 'EXPIRED', 'DAMAGED', 'ACTIVATE', 'ADJUST']),
+  availableQty: z.coerce.number().int().nonnegative().optional(),
+  reason: z.string().trim().min(3).max(400),
+});
+
+export const inventoryStockTxnSchema = z.object({
+  inventoryItemId: z.string().uuid(),
+  batchId: z.string().uuid().optional().nullable(),
+  movementType: z.enum(['IN', 'OUT', 'TRANSFER', 'ADJUSTMENT', 'RETURN', 'DAMAGED', 'EXPIRED', 'DISPOSAL', 'CONSUMPTION']),
+  quantity: z.coerce.number().int().positive(),
+  fromLocation: z.string().trim().optional().nullable(),
+  toLocation: z.string().trim().optional().nullable(),
+  departmentCode: z.string().trim().optional().nullable(),
+  reason: z.string().trim().min(3).max(400),
+  notes: z.string().trim().max(500).optional().nullable(),
+  idempotencyKey: z.string().trim().max(120).optional().nullable(),
+});
+
+export const inventoryAlertAckSchema = z.object({
+  action: z.enum(['ACKNOWLEDGE', 'CREATE_PR', 'QUARANTINE']),
+  itemId: z.string().uuid().optional().nullable(),
+  batchId: z.string().uuid().optional().nullable(),
+  itemName: z.string().trim().optional().nullable(),
+  departmentCode: z.string().trim().default('CENTRAL_STORE'),
+  notes: z.string().trim().max(400).optional().nullable(),
+});
+
+export const supplierFullSchema = createSupplierSchema.extend({
+  category: z.string().trim().optional().nullable(),
+  paymentTerms: z.string().trim().optional().nullable(),
+  bankReference: z.string().trim().max(160).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  documentRef: z.string().trim().max(400).optional().nullable(),
+});
+
+export const purchaseRequestCreateSchema = z.object({
+  departmentCode: z.string().trim().min(2),
+  supplierId: z.string().uuid().optional().nullable(),
+  items: z.array(
+    z.object({
+      inventoryItemId: z.string().uuid().optional().nullable(),
+      itemCode: z.string().trim().optional().nullable(),
+      itemName: z.string().trim().min(2),
+      quantity: z.coerce.number().int().positive(),
+      unitCost: z.coerce.number().nonnegative().default(100),
+    })
+  ).min(1),
+  requiredDate: z.string().trim().optional().nullable(),
+  priority: z.enum(['ROUTINE', 'URGENT', 'STAT']).default('ROUTINE'),
+  reason: z.string().trim().min(3).max(500),
+  submitImmediately: z.boolean().default(true),
+});
+
+export const purchaseRequestDecisionSchema = z.object({
+  action: z.enum(['SUBMIT', 'REVIEW', 'APPROVE', 'REJECT']),
+  rejectionReason: z.string().trim().max(400).optional().nullable(),
+  approvalLimit: z.coerce.number().positive().optional().nullable(),
+  notes: z.string().trim().max(400).optional().nullable(),
+});
+
+export const purchaseOrderFullSchema = z.object({
+  purchaseRequestId: z.string().uuid().optional().nullable(),
+  supplierId: z.string().uuid().optional().nullable(),
+  vendorName: z.string().trim().min(2).optional(),
+  itemsSummary: z.string().trim().min(2),
+  items: z.array(
+    z.object({
+      inventoryItemId: z.string().uuid().optional().nullable(),
+      medicineId: z.string().uuid().optional().nullable(),
+      itemCode: z.string().trim().optional().nullable(),
+      itemName: z.string().trim().min(2),
+      quantity: z.coerce.number().int().positive(),
+      unitPrice: z.coerce.number().nonnegative(),
+    })
+  ).optional(),
+  taxPct: z.coerce.number().min(0).max(40).default(0),
+  totalValue: z.coerce.number().positive().optional(),
+  deliveryNotes: z.string().trim().max(400).optional().nullable(),
+  paymentTerms: z.string().trim().max(120).optional().nullable(),
+  expectedDate: z.string().trim().optional().nullable(),
+  status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT_TO_SUPPLIER']).default('PENDING_APPROVAL'),
+});
+
+export const poStatusFullSchema = z.object({
+  status: z.enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT_TO_SUPPLIER', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED', 'CLOSED']),
+  notes: z.string().trim().max(400).optional().nullable(),
+});
+
+export const grnCreateSchema = z.object({
+  purchaseOrderId: z.string().uuid(),
+  idempotencyKey: z.string().trim().max(120).optional().nullable(),
+  documentRef: z.string().trim().max(400).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  items: z.array(
+    z.object({
+      inventoryItemId: z.string().uuid().optional().nullable(),
+      medicineId: z.string().uuid().optional().nullable(),
+      itemName: z.string().trim().min(1),
+      batchNumber: z.string().trim().min(2),
+      mfgDate: z.string().trim().optional().nullable(),
+      expiryDate: z.string().trim().optional().nullable(),
+      acceptedQty: z.coerce.number().int().nonnegative(),
+      damagedQty: z.coerce.number().int().nonnegative().default(0),
+      missingQty: z.coerce.number().int().nonnegative().default(0),
+      unitCost: z.coerce.number().nonnegative().default(0),
+      storageLocation: z.string().trim().optional().nullable(),
+    })
+  ).min(1),
+});
+
+export const supplierInvoiceCreateSchema = z.object({
+  invoiceNo: z.string().trim().min(2).max(80),
+  supplierId: z.string().uuid(),
+  purchaseOrderId: z.string().uuid().optional().nullable(),
+  grnId: z.string().uuid().optional().nullable(),
+  invoiceDate: z.string().trim().optional().nullable(),
+  dueDate: z.string().trim().optional().nullable(),
+  taxAmount: z.coerce.number().nonnegative().default(0),
+  totalAmount: z.coerce.number().positive(),
+});
+
+export const supplierPaymentSchema = z.object({
+  amount: z.coerce.number().positive(),
+  paymentMethod: z.enum(['BANK_TRANSFER', 'NEFT_RTGS', 'UPI', 'CHEQUE', 'CASH']),
+  referenceNo: z.string().trim().min(3).max(120),
+  notes: z.string().trim().max(400).optional().nullable(),
+});
+
+export const assetCreateSchema = z.object({
+  assetCode: z.string().trim().min(2).max(60),
+  name: z.string().trim().min(2).max(160),
+  category: z.string().trim().min(2).max(80),
+  manufacturer: z.string().trim().max(120).optional().nullable(),
+  model: z.string().trim().max(120).optional().nullable(),
+  serialNumber: z.string().trim().min(2).max(120),
+  purchaseDate: z.string().trim().optional().nullable(),
+  purchaseCost: z.coerce.number().nonnegative().default(0),
+  warrantyUntil: z.string().trim().optional().nullable(),
+  supplierId: z.string().uuid().optional().nullable(),
+  assignedDepartment: z.string().trim().min(2),
+  location: z.string().trim().min(2),
+  condition: z.enum(['EXCELLENT', 'GOOD', 'FAIR', 'NEEDS_REPAIR', 'RETIRED']).default('GOOD'),
+  nextMaintenanceAt: z.string().trim().optional().nullable(),
+});
+
+export const assetActionSchema = z.object({
+  action: z.enum(['ASSIGN', 'TRANSFER', 'MAINTENANCE', 'CALIBRATION', 'RETIRE']),
+  assignedDepartment: z.string().trim().optional().nullable(),
+  location: z.string().trim().optional().nullable(),
+  condition: z.enum(['EXCELLENT', 'GOOD', 'FAIR', 'NEEDS_REPAIR', 'RETIRED']).optional(),
+  maintenanceType: z.enum(['PREVENTIVE', 'CORRECTIVE', 'CALIBRATION', 'TRANSFER', 'RETIREMENT']).optional(),
+  cost: z.coerce.number().nonnegative().default(0),
+  notes: z.string().trim().min(3).max(500),
+  nextScheduledAt: z.string().trim().optional().nullable(),
+});

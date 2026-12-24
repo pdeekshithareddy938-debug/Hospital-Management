@@ -82,8 +82,9 @@ export function getDefaultPortalPath(role) {
     case USER_ROLES.MEDICAL_RECORDS_OFFICER:
       return '/erp/portal/diagnostics-clinical/diagnostics-dashboard';
     case USER_ROLES.PHARMACIST:
-    case USER_ROLES.INVENTORY_MANAGER:
       return '/erp/portal/pharmacy-inventory/pharmacy-dashboard';
+    case USER_ROLES.INVENTORY_MANAGER:
+      return '/erp/portal/pharmacy-inventory/inventory-management';
     case USER_ROLES.INSURANCE_MANAGER:
       return '/erp/portal/finance-insurance/finance-dashboard';
     case USER_ROLES.DIETICIAN:

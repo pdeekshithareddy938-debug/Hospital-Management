@@ -297,6 +297,11 @@ model Branch {
   ambulances           AmbulanceUnit[]
   inventoryItems       InventoryItem[]
   purchaseOrders       PurchaseOrder[]
+  purchaseRequests     PurchaseRequest[]
+  goodsReceipts        GoodsReceiptNote[]
+  supplierInvoices     SupplierInvoice[]
+  departmentStocks     DepartmentStock[]
+  assets               AssetEquipment[]
   departmentRecords    DepartmentRecord[]
   workingHours         WorkingHour[]
   holidays             Holiday[]
@@ -1216,22 +1221,34 @@ model PharmacyBatch {
 }
 
 model Supplier {
-  id          String   @id @default(uuid())
-  hospitalId  String
-  code        String
-  name        String
-  contactName String?
-  phone       String?
-  email       String?
-  address     String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id            String   @id @default(uuid())
+  hospitalId    String
+  code          String
+  name          String
+  contactName   String?
+  phone         String?
+  email         String?
+  address       String?
+  category      String?  @default("Medical Supplies")
+  taxRegNo      String?
+  paymentTerms  String?  @default("Net 30")
+  bankReference String?
+  notes         String?
+  documentRef   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  hospital       Hospital           @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  batches        PharmacyBatch[]
-  purchases      MedicinePurchase[]
-  purchaseOrders PurchaseOrder[]
+  hospital         Hospital           @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  batches          PharmacyBatch[]
+  purchases        MedicinePurchase[]
+  purchaseOrders   PurchaseOrder[]
+  inventoryItems   InventoryItem[]
+  inventoryBatches InventoryBatch[]
+  purchaseRequests PurchaseRequest[]
+  goodsReceipts    GoodsReceiptNote[]
+  supplierInvoices SupplierInvoice[]
+  assets           AssetEquipment[]
 
   @@unique([hospitalId, code])
 }
@@ -1486,56 +1503,275 @@ model InventoryCategory {
 }
 
 model InventoryItem {
-  id           String   @id @default(uuid())
-  branchId     String
-  categoryId   String?
-  itemCode     String
-  name         String
-  category     String
-  stockQty     Int      @default(0)
-  reorderLevel Int      @default(20)
-  unitCost     Decimal  @db.Decimal(10, 2)
-  createdAt    DateTime @default(now())
+  id              String   @id @default(uuid())
+  branchId        String
+  categoryId      String?
+  supplierId      String?
+  itemCode        String
+  name            String
+  category        String
+  description     String?
+  manufacturer    String?
+  brand           String?
+  itemType        String   @default("CONSUMABLE")
+  unit            String   @default("Unit")
+  sku             String?
+  stockQty        Int      @default(0)
+  minStockLevel   Int      @default(10)
+  maxStockLevel   Int      @default(500)
+  reorderLevel    Int      @default(20)
+  unitCost        Decimal  @db.Decimal(10, 2)
+  purchasePrice   Decimal? @db.Decimal(10, 2)
+  sellingPrice    Decimal? @db.Decimal(10, 2)
+  storageLocation String   @default("Central Medical Store")
+  departmentCode  String?  @default("CENTRAL_STORE")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  branch      Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  categoryRef InventoryCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  movements   StockMovement[]
+  branch           Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  categoryRef      InventoryCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplier         Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  batches          InventoryBatch[]
+  movements        StockMovement[]
+  departmentStocks DepartmentStock[]
 
   @@unique([branchId, itemCode])
+}
+
+model InventoryBatch {
+  id              String    @id @default(uuid())
+  inventoryItemId String
+  supplierId      String?
+  batchNumber     String
+  purchaseDate    DateTime  @default(now())
+  mfgDate         DateTime?
+  expiryDate      DateTime?
+  receivedQty     Int
+  availableQty    Int
+  unitCost        Decimal   @db.Decimal(10, 2)
+  storageLocation String    @default("Central Medical Store")
+  status          String    @default("ACTIVE") // ACTIVE, QUARANTINED, EXPIRED, DAMAGED, DEPLETED
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  inventoryItem InventoryItem   @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  supplier      Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements     StockMovement[]
+
+  @@unique([inventoryItemId, batchNumber])
+  @@index([expiryDate])
+}
+
+model DepartmentStock {
+  id              String   @id @default(uuid())
+  branchId        String
+  departmentCode  String
+  inventoryItemId String
+  quantity        Int      @default(0)
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  branch        Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, departmentCode, inventoryItemId])
+  @@index([branchId, departmentCode])
 }
 
 model StockMovement {
   id              String   @id @default(uuid())
   inventoryItemId String
-  movementType    String   // IN, OUT, TRANSFER, ADJUSTMENT
+  batchId         String?
+  movementType    String   // IN, OUT, TRANSFER, ADJUSTMENT, RETURN, DAMAGED, EXPIRED, DISPOSAL, CONSUMPTION
   quantity        Int
   referenceNo     String?
+  fromLocation    String?
+  toLocation      String?
+  departmentCode  String?
   performedBy     String
+  approvedBy      String?
+  reason          String?
   notes           String?
   movedAt         DateTime @default(now())
   createdAt       DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem   @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  batch         InventoryBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
 
   @@index([inventoryItemId, movedAt])
 }
 
+model PurchaseRequest {
+  id              String    @id @default(uuid())
+  branchId        String
+  requestNo       String    @unique
+  departmentCode  String
+  requestedById   String
+  requestedByName String
+  supplierId      String?
+  itemsJson       Json
+  totalEstimate   Decimal   @db.Decimal(12, 2)
+  requiredDate    DateTime?
+  priority        String    @default("ROUTINE")
+  reason          String
+  status          String    @default("SUBMITTED") // DRAFT, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CONVERTED_TO_PO, COMPLETED
+  reviewedById    String?
+  reviewedByName  String?
+  rejectionReason String?
+  approvalLimit   Decimal?  @db.Decimal(12, 2)
+  reviewedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier      Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchaseOrder PurchaseOrder?
+
+  @@index([branchId, status])
+}
+
 model PurchaseOrder {
-  id           String   @id @default(uuid())
-  branchId     String
-  supplierId   String?
-  poNumber     String   @unique
-  vendorName   String
-  itemsSummary String
-  totalValue   Decimal  @db.Decimal(12, 2)
-  status       String   @default("REQUESTED")
-  createdAt    DateTime @default(now())
+  id                String    @id @default(uuid())
+  branchId          String
+  supplierId        String?
+  purchaseRequestId String?   @unique
+  poNumber          String    @unique
+  vendorName        String
+  itemsSummary      String
+  itemsJson         Json?
+  taxPct            Decimal   @default(0) @db.Decimal(5, 2)
+  taxAmount         Decimal   @default(0) @db.Decimal(12, 2)
+  totalValue        Decimal   @db.Decimal(12, 2)
+  deliveryNotes     String?
+  paymentTerms      String?
+  expectedDate      DateTime?
+  approvedBy        String?
+  approvedAt        DateTime?
+  status            String    @default("REQUESTED")
+  createdAt         DateTime  @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  branch           Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier         Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchaseRequest  PurchaseRequest?   @relation(fields: [purchaseRequestId], references: [id], onDelete: SetNull)
+  goodsReceipts    GoodsReceiptNote[]
+  supplierInvoices SupplierInvoice[]
+}
+
+model GoodsReceiptNote {
+  id               String   @id @default(uuid())
+  branchId         String
+  grnNumber        String   @unique
+  purchaseOrderId  String
+  supplierId       String?
+  idempotencyKey   String?  @unique
+  itemsJson        Json
+  acceptedTotalQty Int
+  damagedTotalQty  Int      @default(0)
+  missingTotalQty  Int      @default(0)
+  totalValue       Decimal  @db.Decimal(12, 2)
+  documentRef      String?
+  receivedBy       String
+  receivedAt       DateTime @default(now())
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  branch           Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  purchaseOrder    PurchaseOrder     @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierInvoices SupplierInvoice[]
+
+  @@index([purchaseOrderId])
+}
+
+model SupplierInvoice {
+  id              String    @id @default(uuid())
+  branchId        String
+  invoiceNo       String
+  supplierId      String
+  purchaseOrderId String?
+  grnId           String?
+  invoiceDate     DateTime  @default(now())
+  dueDate         DateTime?
+  taxAmount       Decimal   @default(0) @db.Decimal(12, 2)
+  totalAmount     Decimal   @db.Decimal(12, 2)
+  paidAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  status          String    @default("PENDING") // PENDING, PARTIALLY_PAID, PAID, CANCELLED
+  expenseId       String?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  branch        Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier      Supplier          @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder?    @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  grn           GoodsReceiptNote? @relation(fields: [grnId], references: [id], onDelete: SetNull)
+  payments      SupplierPayment[]
+
+  @@unique([branchId, supplierId, invoiceNo])
+  @@index([branchId, status])
+}
+
+model SupplierPayment {
+  id                String   @id @default(uuid())
+  supplierInvoiceId String
+  amount            Decimal  @db.Decimal(12, 2)
+  paymentMethod     String
+  referenceNo       String   @unique
+  verifiedBy        String
+  paidAt            DateTime @default(now())
+  notes             String?
+  createdAt         DateTime @default(now())
+
+  supplierInvoice SupplierInvoice @relation(fields: [supplierInvoiceId], references: [id], onDelete: Cascade)
+
+  @@index([supplierInvoiceId])
+}
+
+model AssetEquipment {
+  id                 String    @id @default(uuid())
+  branchId           String
+  assetCode          String    @unique
+  name               String
+  category           String
+  manufacturer       String?
+  model              String?
+  serialNumber       String    @unique
+  purchaseDate       DateTime?
+  purchaseCost       Decimal   @default(0) @db.Decimal(12, 2)
+  warrantyUntil      DateTime?
+  supplierId         String?
+  assignedDepartment String
+  location           String
+  condition          String    @default("GOOD") // EXCELLENT, GOOD, FAIR, NEEDS_REPAIR, RETIRED
+  status             String    @default("OPERATIONAL") // OPERATIONAL, IN_USE, UNDER_MAINTENANCE, CALIBRATION_DUE, RETIRED
+  nextMaintenanceAt  DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+
+  branch          Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  supplier        Supplier?             @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  maintenanceLogs AssetMaintenanceLog[]
+
+  @@index([branchId, assignedDepartment])
+}
+
+model AssetMaintenanceLog {
+  id              String    @id @default(uuid())
+  assetId         String
+  maintenanceType String    // PREVENTIVE, CORRECTIVE, CALIBRATION, TRANSFER, RETIREMENT
+  performedBy     String
+  cost            Decimal   @default(0) @db.Decimal(10, 2)
+  notes           String
+  nextScheduledAt DateTime?
+  performedAt     DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+
+  asset AssetEquipment @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
 }
 
 model StaffAttendance {
