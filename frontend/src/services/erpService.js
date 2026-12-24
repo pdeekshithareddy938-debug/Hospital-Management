@@ -54,13 +54,55 @@ export const erpService = {
   listEmergencyCases: () => apiRequest('/emergency').then((r) => r.data.cases),
   createEmergencyCase: (data) => apiRequest('/emergency', { method: 'POST', body: JSON.stringify(data) }),
 
-  listLabOrders: () => apiRequest('/lab-orders').then((r) => r.data),
+  listLabOrders: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/lab-orders${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
   createLabOrder: (data) => apiRequest('/lab-orders', { method: 'POST', body: JSON.stringify(data) }),
   updateLabOrder: (id, data) => apiRequest(`/lab-orders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getLabDashboard: () => apiRequest('/diagnostics/lab/dashboard').then((r) => r.data),
+  listLabCatalog: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/diagnostics/lab/catalog${query ? `?${query}` : ''}`).then((r) => r.data.catalog);
+  },
+  upsertLabCatalogItem: (data) => apiRequest('/diagnostics/lab/catalog', { method: 'POST', body: JSON.stringify(data) }),
+  updateLabCatalogItem: (id, data) => apiRequest(`/diagnostics/lab/catalog/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  handleLabSample: (id, data) => apiRequest(`/diagnostics/lab/orders/${id}/sample`, { method: 'POST', body: JSON.stringify(data) }),
+  enterLabResults: (id, data) => apiRequest(`/diagnostics/lab/orders/${id}/results`, { method: 'POST', body: JSON.stringify(data) }),
+  validateOrReleaseLabReport: (id, data) => apiRequest(`/diagnostics/lab/orders/${id}/validate`, { method: 'PATCH', body: JSON.stringify(data) }),
+  acknowledgeCriticalLabAlert: (id) => apiRequest(`/diagnostics/lab/orders/${id}/acknowledge-critical`, { method: 'PATCH' }),
 
-  listRadiologyOrders: () => apiRequest('/radiology-orders').then((r) => r.data.orders),
+  listRadiologyOrders: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/radiology-orders${query ? `?${query}` : ''}`).then((r) => r.data.orders);
+  },
   createRadiologyOrder: (data) => apiRequest('/radiology-orders', { method: 'POST', body: JSON.stringify(data) }),
   updateRadiologyOrder: (id, data) => apiRequest(`/radiology-orders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getRadiologyDashboard: () => apiRequest('/diagnostics/radiology/dashboard').then((r) => r.data),
+  listImagingCatalog: () => apiRequest('/diagnostics/radiology/catalog').then((r) => r.data.catalog),
+  upsertImagingCatalogItem: (data) => apiRequest('/diagnostics/radiology/catalog', { method: 'POST', body: JSON.stringify(data) }),
+  scheduleRadiologyStudy: (id, data) => apiRequest(`/diagnostics/radiology/orders/${id}/schedule`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateRadiologyWorkflow: (id, data) => apiRequest(`/diagnostics/radiology/orders/${id}/workflow`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getDiagnosticsReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/diagnostics/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
 
   // Phase 11 Complete Pharmacy Management APIs
   getPharmacyDashboard: () => apiRequest('/pharmacy/dashboard').then((r) => r.data),

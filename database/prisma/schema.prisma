@@ -1010,9 +1010,12 @@ model LabTestCatalog {
   name           String
   category       String
   referenceRange String
-  unit           String
-  price          Decimal  @db.Decimal(10, 2)
-  createdAt      DateTime @default(now())
+  unit              String
+  price             Decimal  @db.Decimal(10, 2)
+  sampleRequirement String?  @default("Whole Blood / Serum")
+  turnaroundHours   Int      @default(6)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
   orderItems LabOrderItem[]
@@ -1023,18 +1026,24 @@ model LabOrder {
   branchId       String
   orderNo        String      @unique
   barcode        String      @unique
-  patientId      String
-  testCode       String
-  testName       String
-  priority       String      @default("ROUTINE")
-  status         OrderStatus @default(ORDERED)
-  resultValue    String?
-  referenceRange String?
-  isCritical     Boolean     @default(false)
-  technicianName String?
-  approvedBy     String?
-  orderedAt      DateTime    @default(now())
-  reportedAt     DateTime?
+  patientId            String
+  requestingDoctorId   String?
+  requestingDoctorName String?
+  testCode             String
+  testName             String
+  clinicalNotes        String?
+  priority             String      @default("ROUTINE")
+  status               OrderStatus @default(ORDERED)
+  resultValue          String?
+  referenceRange       String?
+  isCritical           Boolean     @default(false)
+  criticalAckBy        String?
+  criticalAckAt        DateTime?
+  technicianName       String?
+  approvedBy           String?
+  orderedAt            DateTime    @default(now())
+  reportedAt           DateTime?
+  releasedAt           DateTime?
   createdAt      DateTime    @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -1103,17 +1112,27 @@ model LabResult {
 model RadiologyOrder {
   id            String      @id @default(uuid())
   branchId      String
-  orderNo       String      @unique
-  patientId     String
-  modality      String
-  studyName     String
-  dicomStudyUid String?
-  pacsUrl       String?
-  status        OrderStatus @default(ORDERED)
-  findings      String?
-  radiologist   String?
-  orderedAt     DateTime    @default(now())
-  reportedAt    DateTime?
+  orderNo            String      @unique
+  patientId          String
+  requestingDoctorId String?
+  requestingDoctorName String?
+  modality           String
+  studyName          String
+  bodyPart           String?
+  clinicalIndication String?
+  instructions       String?
+  priority           String      @default("ROUTINE")
+  scheduledSlot      DateTime?
+  equipmentCode      String?
+  technicianName     String?
+  dicomStudyUid      String?
+  pacsUrl            String?
+  status             OrderStatus @default(ORDERED)
+  findings           String?
+  radiologist        String?
+  orderedAt          DateTime    @default(now())
+  reportedAt         DateTime?
+  releasedAt         DateTime?
   createdAt     DateTime    @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -1131,6 +1150,7 @@ model RadiologyReport {
   findings         String
   impression       String
   reportedBy       String
+  documentRef      String?
   verifiedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt DateTime @default(now()) @updatedAt

@@ -167,9 +167,12 @@ export const createEmergencySchema = z.object({
 
 export const createLabOrderSchema = z.object({
   patientId: z.string().uuid(),
-  testCode: z.string().trim().min(1),
+  testCode: z.string().trim().min(1).optional(),
+  testCodes: z.array(z.string().trim().min(1)).optional(),
   testName: z.string().optional(),
+  clinicalNotes: z.string().trim().max(1000).optional().nullable(),
   priority: z.enum(['ROUTINE', 'URGENT', 'STAT']).optional(),
+  createInvoice: z.boolean().optional(),
 });
 
 export const updateLabOrderSchema = z.object({
@@ -179,10 +182,83 @@ export const updateLabOrderSchema = z.object({
   technicianName: z.string().optional(),
 });
 
+export const updateLabCatalogItemSchema = z.object({
+  name: z.string().trim().min(2).optional(),
+  category: z.string().trim().min(2).optional(),
+  referenceRange: z.string().trim().min(1).optional(),
+  unit: z.string().trim().min(1).optional(),
+  price: z.coerce.number().nonnegative().optional(),
+  sampleRequirement: z.string().trim().optional().nullable(),
+  turnaroundHours: z.coerce.number().int().positive().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const labSampleActionSchema = z.object({
+  action: z.enum(['SCHEDULE', 'COLLECT', 'REJECT', 'RECOLLECT']),
+  sampleType: z.string().trim().optional(),
+  collectedBy: z.string().trim().optional(),
+  rejectionReason: z.string().trim().optional().nullable(),
+});
+
+export const labResultEntrySchema = z.object({
+  results: z.array(
+    z.object({
+      parameterName: z.string().trim().min(1),
+      resultValue: z.string().trim().min(1),
+      unit: z.string().trim().optional().nullable(),
+      referenceRange: z.string().trim().optional().nullable(),
+      isCritical: z.boolean().default(false),
+    })
+  ).min(1),
+  notes: z.string().trim().optional().nullable(),
+  documentRef: z.string().trim().max(500).optional().nullable(),
+  submitForValidation: z.boolean().default(true),
+});
+
+export const labValidateReleaseSchema = z.object({
+  action: z.enum(['VALIDATE', 'REQUEST_CORRECTION', 'RELEASE']),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const imagingCatalogItemSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  modality: z.enum(['XRAY', 'CT', 'MRI', 'ULTRASOUND', 'DOPPLER']),
+  category: z.string().trim().default('Radiology'),
+  description: z.string().trim().optional().nullable(),
+  price: z.coerce.number().nonnegative(),
+  preparation: z.string().trim().optional().nullable(),
+  turnaroundHours: z.coerce.number().int().positive().default(4),
+  isActive: z.boolean().default(true),
+});
+
 export const createRadiologyOrderSchema = z.object({
   patientId: z.string().uuid(),
-  modality: z.enum(['XRAY', 'CT', 'MRI', 'ULTRASOUND']),
+  modality: z.enum(['XRAY', 'CT', 'MRI', 'ULTRASOUND', 'DOPPLER']),
   studyName: z.string().trim().min(2),
+  bodyPart: z.string().trim().optional().nullable(),
+  clinicalIndication: z.string().trim().optional().nullable(),
+  instructions: z.string().trim().optional().nullable(),
+  priority: z.enum(['ROUTINE', 'URGENT', 'STAT']).optional(),
+  scheduledSlot: z.string().optional().nullable(),
+  equipmentCode: z.string().trim().optional().nullable(),
+  createInvoice: z.boolean().optional(),
+});
+
+export const radiologyScheduleSchema = z.object({
+  action: z.enum(['CONFIRM', 'RESCHEDULE', 'CANCEL']).default('CONFIRM'),
+  scheduledSlot: z.string().optional().nullable(),
+  equipmentCode: z.string().trim().optional().nullable(),
+  technicianName: z.string().trim().optional().nullable(),
+  preparation: z.string().trim().optional().nullable(),
+});
+
+export const radiologyWorkflowSchema = z.object({
+  status: z.enum(['ORDERED', 'PROCESSING', 'VERIFIED', 'APPROVED', 'CANCELLED']),
+  findings: z.string().trim().optional().nullable(),
+  impression: z.string().trim().optional().nullable(),
+  technicianName: z.string().trim().optional().nullable(),
+  documentRef: z.string().trim().max(500).optional().nullable(),
 });
 
 export const updateRadiologyOrderSchema = z.object({
@@ -599,6 +675,9 @@ export const createLabCatalogSchema = z.object({
   referenceRange: z.string().trim().min(1),
   unit: z.string().trim().min(1),
   price: z.coerce.number().nonnegative(),
+  sampleRequirement: z.string().trim().optional().nullable(),
+  turnaroundHours: z.coerce.number().int().positive().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const createNotificationSchema = z.object({

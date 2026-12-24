@@ -63,6 +63,7 @@ import {
   PatientNotificationsModule,
 } from './patient/PatientRecordsPrescriptionsReportsModule';
 import { PharmacyWorkspaceHub } from './pharmacy/PharmacyProcurementReturnsReportsModule';
+import { DiagnosticsWorkspaceHub } from './diagnostics/DiagnosticsReportsWorkspaceHub';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -163,6 +164,21 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     if (submodule.slug === 'procurement-reports') return <PharmacyWorkspaceHub initialTab="reports" />;
   }
 
+  if (portal.id === 'diagnostics-clinical') {
+    if (submodule.slug === 'diagnostics-dashboard') return <DiagnosticsWorkspaceHub initialTab="lab-dashboard" />;
+    if (['laboratory-management', 'test-orders', 'sample-collection', 'sample-tracking', 'laboratory-results', 'result-verification'].includes(submodule.slug)) {
+      return <DiagnosticsWorkspaceHub initialTab="lab-orders" />;
+    }
+    if (submodule.slug === 'test-catalogue') return <DiagnosticsWorkspaceHub initialTab="lab-catalog" />;
+    if (['radiology-management', 'radiology-reports'].includes(submodule.slug)) {
+      return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" />;
+    }
+    if (submodule.slug === 'x-ray') return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" modalityPreset="XRAY" />;
+    if (submodule.slug === 'ct-scan') return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" modalityPreset="CT" />;
+    if (submodule.slug === 'mri') return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" modalityPreset="MRI" />;
+    if (submodule.slug === 'ultrasound') return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" modalityPreset="ULTRASOUND" />;
+  }
+
   switch (submodule.engine) {
     case 'portal-dashboard':
       return <PortalDashboardView portal={portal} />;
@@ -181,9 +197,9 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     case 'emergency':
       return <BedsIpdEmergencyModule view="emergency" />;
     case 'lab':
-      return <DiagnosticsPharmacyModule mode="laboratory" />;
+      return <DiagnosticsWorkspaceHub initialTab="lab-orders" />;
     case 'radiology':
-      return <DiagnosticsPharmacyModule mode="radiology" />;
+      return <DiagnosticsWorkspaceHub initialTab="radiology-workflow" />;
     case 'pharmacy':
       return <PharmacyWorkspaceHub initialTab="prescriptions" />;
     case 'billing':

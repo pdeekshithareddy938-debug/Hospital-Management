@@ -404,10 +404,10 @@ export const getOwnMedicalRecords = asyncHandler(async (req, res) => {
 
 export const getOwnLabAndRadiologyReports = asyncHandler(async (req, res) => {
   const patient = await resolveOwnPatient(req);
-  const [labOrders, radiologyOrders] = await Promise.all([
+  const [rawLab, rawRad] = await Promise.all([
     prisma.labOrder.findMany({
       where: { patientId: patient.id },
-      include: { items: { include: { test: true } }, sampleCollection: true, results: true },
+      include: { items: { include: { test: true } }, sampleCollection: true, results: { orderBy: { createdAt: 'desc' } } },
       orderBy: { orderedAt: 'desc' },
     }),
     prisma.radiologyOrder.findMany({
@@ -416,6 +416,18 @@ export const getOwnLabAndRadiologyReports = asyncHandler(async (req, res) => {
       orderBy: { orderedAt: 'desc' },
     }),
   ]);
+
+  // Privacy Guard: Never expose unreleased lab results or radiology impressions before release
+  const labOrders = rawLab.map((o) =>
+    o.status === 'APPROVED' || Boolean(o.releasedAt)
+      ? o
+      : { ...o, resultValue: null, results: [], isCritical: false }
+  );
+  const radiologyOrders = rawRad.map((o) =>
+    o.status === 'APPROVED' || Boolean(o.releasedAt)
+      ? o
+      : { ...o, findings: null, report: null }
+  );
 
   res.status(200).json({ success: true, data: { labOrders, radiologyOrders } });
 });

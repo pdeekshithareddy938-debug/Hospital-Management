@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { Badge, Button, Card, Input, Modal } from '../../components/ui';
 import { DiagnosticsPharmacyModule } from '../DiagnosticsPharmacyModule';
 import { BillingInsuranceModule } from '../BillingInsuranceModule';
+import { DiagnosticsWorkspaceHub } from '../diagnostics/DiagnosticsReportsWorkspaceHub';
 import { formatCurrency } from '../../utilities/formatters';
 
 export function LabAdminOverviewModule() {
@@ -103,7 +104,7 @@ export function LabAdminOverviewModule() {
         </div>
       </Card>
 
-      <DiagnosticsPharmacyModule mode="laboratory" />
+      <DiagnosticsWorkspaceHub initialTab="lab-dashboard" />
 
       <Modal isOpen={openCatalog} onClose={() => setOpenCatalog(false)} title="Add Laboratory Test to Catalogue">
         <form onSubmit={handleAddTest} className="space-y-3">

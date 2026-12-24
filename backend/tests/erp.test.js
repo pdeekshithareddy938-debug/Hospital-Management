@@ -110,3 +110,18 @@ test('Phase 11 Pharmacist permissions enforce clinical and billing separation', 
   assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'prescriptions:write'), false);
   assert.equal(hasPermission(USER_ROLES.PHARMACIST, 'billing:manage'), false);
 });
+
+test('Phase 12 Laboratory & Radiology permissions isolate diagnostics from prescribing and billing', () => {
+  assert.equal(hasPermission(USER_ROLES.LAB_TECHNICIAN, 'lab:process'), true);
+  assert.equal(hasPermission(USER_ROLES.LAB_TECHNICIAN, 'lab:verify'), true);
+  assert.equal(hasPermission(USER_ROLES.LAB_TECHNICIAN, 'prescriptions:write'), false);
+  assert.equal(hasPermission(USER_ROLES.LAB_TECHNICIAN, 'radiology:report'), false);
+
+  assert.equal(hasPermission(USER_ROLES.RADIOLOGIST, 'radiology:process'), true);
+  assert.equal(hasPermission(USER_ROLES.RADIOLOGIST, 'radiology:report'), true);
+  assert.equal(hasPermission(USER_ROLES.RADIOLOGIST, 'lab:verify'), false);
+  assert.equal(hasPermission(USER_ROLES.RADIOLOGIST, 'billing:manage'), false);
+
+  assert.equal(hasPermission(USER_ROLES.DOCTOR, 'lab:order'), true);
+  assert.equal(hasPermission(USER_ROLES.DOCTOR, 'radiology:order'), true);
+});
