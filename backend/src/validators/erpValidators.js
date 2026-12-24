@@ -206,29 +206,124 @@ export const returnMedicineSchema = z.object({
 export const createInvoiceSchema = z.object({
   patientId: z.string().uuid(),
   category: z.string().optional(),
+  department: z.string().optional().nullable(),
+  doctorName: z.string().optional().nullable(),
+  dueDate: z.string().optional().nullable(),
+  status: z.enum(['DRAFT', 'PENDING']).optional(),
   taxPct: z.coerce.number().min(0).max(100).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
+  discountReason: z.string().optional().nullable(),
+  serviceRefs: z.array(z.string()).optional(),
   lineItems: z.array(
     z.object({
       description: z.string().min(1),
       amount: z.coerce.number().nonnegative(),
       qty: z.coerce.number().int().positive().optional(),
+      category: z.string().optional(),
+      serviceRef: z.string().optional().nullable(),
     })
   ).min(1),
+});
+
+export const updateInvoiceDraftSchema = z.object({
+  category: z.string().optional(),
+  department: z.string().optional().nullable(),
+  taxPct: z.coerce.number().min(0).max(100).optional(),
+  discountAmount: z.coerce.number().min(0).optional(),
+  finalize: z.boolean().optional(),
+  lineItems: z.array(
+    z.object({
+      description: z.string().min(1),
+      amount: z.coerce.number().nonnegative(),
+      qty: z.coerce.number().int().positive().optional(),
+      category: z.string().optional(),
+      serviceRef: z.string().optional().nullable(),
+    })
+  ).min(1).optional(),
+});
+
+export const cancelInvoiceSchema = z.object({
+  reason: z.string().trim().min(3),
 });
 
 export const recordPaymentSchema = z.object({
   invoiceId: z.string().uuid(),
   amount: z.coerce.number().positive(),
-  method: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'INSURANCE']).optional(),
+  method: z.enum(['CASH', 'CARD', 'UPI', 'DEBIT_CARD', 'CREDIT_CARD', 'NET_BANKING', 'BANK_TRANSFER', 'INSURANCE']).optional(),
+  transactionRef: z.string().trim().max(120).optional().nullable(),
+  idempotencyKey: z.string().trim().max(120).optional().nullable(),
   isAdvance: z.boolean().optional(),
   isRefund: z.boolean().optional(),
+}).strict();
+
+export const serviceCatalogItemSchema = z.object({
+  code: z.string().trim().min(2),
+  name: z.string().trim().min(2),
+  department: z.string().trim().min(2),
+  category: z.string().trim().min(2),
+  basePrice: z.coerce.number().nonnegative(),
+  taxPct: z.coerce.number().min(0).max(100).default(0),
+  exempted: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+});
+
+export const createProviderSchema = z.object({
+  name: z.string().trim().min(2),
+  tpaCode: z.string().trim().min(2),
+  phone: z.string().trim().optional().nullable(),
+});
+
+export const patientPolicySchema = z.object({
+  patientId: z.string().uuid(),
+  providerId: z.string().uuid(),
+  policyNumber: z.string().trim().min(3),
+  coverageLimit: z.coerce.number().positive(),
+  coPayPct: z.coerce.number().min(0).max(100).default(10),
+  validUntil: z.string().trim().min(4),
+  verified: z.boolean().default(false),
+});
+
+export const updateClaimStatusSchema = z.object({
+  status: z.enum(['DRAFT', 'PRE_AUTH_REQUESTED', 'PRE_AUTH_APPROVED', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'SETTLED']),
+  approvedAmount: z.coerce.number().nonnegative().optional(),
+  rejectedAmount: z.coerce.number().nonnegative().optional(),
+  rejectionReason: z.string().trim().optional().nullable(),
+});
+
+export const refundRequestSchema = z.object({
+  invoiceId: z.string().uuid(),
+  paymentId: z.string().uuid().optional().nullable(),
+  amount: z.coerce.number().positive(),
+  reason: z.string().trim().min(3),
+  method: z.enum(['CASH', 'UPI', 'DEBIT_CARD', 'CREDIT_CARD', 'NET_BANKING', 'BANK_TRANSFER', 'INSURANCE', 'CARD']).default('BANK_TRANSFER'),
+});
+
+export const refundDecisionSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  notes: z.string().trim().optional().nullable(),
 });
 
 export const createExpenseSchema = z.object({
   category: z.string().trim().min(2),
+  department: z.string().trim().optional().nullable(),
   description: z.string().trim().min(2),
   amount: z.coerce.number().positive(),
+  method: z.string().trim().optional().nullable(),
+  incurredAt: z.string().optional().nullable(),
+  supportingDocRef: z.string().trim().optional().nullable(),
+});
+
+export const expenseDecisionSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED']),
+  notes: z.string().trim().optional().nullable(),
+});
+
+export const taxDiscountConfigSchema = z.object({
+  defaultTaxPct: z.coerce.number().min(0).max(40),
+  gstRegistration: z.string().trim().optional().nullable(),
+  requireDiscountApproval: z.boolean().default(true),
+  maxStaffDiscountPct: z.coerce.number().min(0).max(50).default(10),
+  exemptCategories: z.array(z.string()).default([]),
 });
 
 export const createClaimSchema = z.object({
@@ -237,6 +332,33 @@ export const createClaimSchema = z.object({
   providerId: z.string().uuid(),
   policyNumber: z.string().trim().min(2),
   claimedAmount: z.coerce.number().positive(),
+  coverageVerified: z.boolean().optional(),
+});
+
+// Phase 10: Patient Portal Validators
+export const patientProfileUpdateSchema = z.object({
+  phone: z.string().trim().min(7).max(20).optional(),
+  email: z.string().trim().email().optional().nullable(),
+  address: z.string().trim().max(400).optional().nullable(),
+  emergencyContact: z.string().trim().max(120).optional().nullable(),
+  emergencyPhone: z.string().trim().max(20).optional().nullable(),
+  photoUrl: z.string().trim().max(500000).optional().nullable(),
+}).passthrough();
+
+export const patientBookAppointmentSchema = z.object({
+  doctorId: z.string().uuid(),
+  departmentId: z.string().uuid().optional(),
+  scheduledAt: z.string().trim().min(8),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const patientRescheduleSchema = z.object({
+  scheduledAt: z.string().trim().min(8),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+
+export const patientCancelAppointmentSchema = z.object({
+  reason: z.string().trim().min(3).max(300).optional(),
 });
 
 export const createModuleRecordSchema = z.object({

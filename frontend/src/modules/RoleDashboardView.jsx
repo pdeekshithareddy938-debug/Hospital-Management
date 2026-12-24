@@ -65,9 +65,26 @@ const DEMO_ROLE_DATA = {
     notifications: [],
   },
   BILLING: {
-    metrics: { todaysRevenue: 84200, pendingBills: 5, completedPayments: 18, completedPaymentsAmount: 312000, outstandingPayments: 64500, insuranceClaims: 3, refundRequests: 1 },
+    metrics: {
+      totalRevenue: 485000,
+      todaysRevenue: 84200,
+      monthlyRevenue: 312000,
+      totalInvoices: 46,
+      paidInvoices: 34,
+      pendingInvoices: 8,
+      partiallyPaidInvoices: 3,
+      overdueInvoices: 1,
+      insuranceClaims: 3,
+      pendingRefunds: 1,
+      totalExpenses: 142000,
+      outstandingBalances: 64500,
+    },
+    dailyRevenueChart: [{ date: '12-20', revenue: 42000 }, { date: '12-21', revenue: 61500 }, { date: '12-22', revenue: 84200 }],
+    monthlyRevenueChart: [{ month: '2026-11', revenue: 410000 }, { month: '2026-12', revenue: 485000 }],
+    paymentMethodBreakdown: [{ method: 'UPI', amount: 185000 }, { method: 'CARD', amount: 162000 }, { method: 'CASH', amount: 98000 }],
     recentInvoices: [],
-    recentPayments: [],
+    pendingPayments: [],
+    recentTransactions: [],
     claims: [],
     refunds: [],
     notifications: [],
@@ -167,12 +184,18 @@ export function RoleDashboardView({ portalKey }) {
       { label: 'Available Hospital Beds', value: m.availableBeds ?? 0 },
     ],
     BILLING: [
+      { label: 'Total Hospital Revenue', value: formatCurrency(m.totalRevenue ?? m.completedPaymentsAmount ?? 0) },
       { label: "Today's Revenue", value: formatCurrency(m.todaysRevenue || 0) },
-      { label: 'Pending Bills', value: m.pendingBills ?? 0 },
-      { label: 'Completed Payments', value: m.completedPayments ?? 0 },
-      { label: 'Outstanding Payments', value: formatCurrency(m.outstandingPayments || 0) },
-      { label: 'Insurance Claims (Active)', value: m.insuranceClaims ?? 0 },
-      { label: 'Refund Requests', value: m.refundRequests ?? 0 },
+      { label: 'Monthly Revenue', value: formatCurrency(m.monthlyRevenue || 0) },
+      { label: 'Total Invoices', value: m.totalInvoices ?? 0 },
+      { label: 'Paid Invoices', value: m.paidInvoices ?? 0 },
+      { label: 'Pending Invoices', value: m.pendingInvoices ?? m.pendingBills ?? 0 },
+      { label: 'Partially Paid', value: m.partiallyPaidInvoices ?? 0 },
+      { label: 'Overdue Invoices', value: m.overdueInvoices ?? 0 },
+      { label: 'Insurance Claims', value: m.insuranceClaims ?? 0 },
+      { label: 'Pending Refunds', value: m.pendingRefunds ?? m.refundRequests ?? 0 },
+      { label: 'Total Expenses', value: formatCurrency(m.totalExpenses || 0) },
+      { label: 'Outstanding Balances', value: formatCurrency(m.outstandingBalances ?? m.outstandingPayments ?? 0) },
     ],
     PATIENT: [
       { label: 'Upcoming Appointments', value: m.upcomingAppointments ?? 0 },
@@ -194,11 +217,13 @@ export function RoleDashboardView({ portalKey }) {
       }));
     }
     if (portalKey === 'BILLING') {
-      return [
-        { name: 'Today Rev', Primary: Math.round(m.todaysRevenue || 0) },
-        { name: 'Collections', Primary: Math.round(m.completedPaymentsAmount || 0) },
-        { name: 'Outstanding', Primary: Math.round(m.outstandingPayments || 0) },
-      ];
+      return (data?.dailyRevenueChart || []).length > 0
+        ? data.dailyRevenueChart.map((d) => ({ name: d.date, Primary: d.revenue }))
+        : [
+            { name: 'Today Rev', Primary: Math.round(m.todaysRevenue || 0) },
+            { name: 'Monthly', Primary: Math.round(m.monthlyRevenue || 0) },
+            { name: 'Outstanding', Primary: Math.round(m.outstandingBalances ?? m.outstandingPayments ?? 0) },
+          ];
     }
     if (portalKey === 'NURSE') {
       return (data?.wards || []).map((w) => ({
@@ -688,52 +713,113 @@ export function RoleDashboardView({ portalKey }) {
       )}
 
       {portalKey === 'BILLING' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Card title="Recent Invoices & Outstanding Balances" className="lg:col-span-7">
-            {(data?.recentInvoices || []).length === 0 ? (
-              <p className="text-xs text-[#626A73]">No invoices recorded yet.</p>
-            ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-2">
+            <Link to="/billing/patient-billing"><Button size="sm">Patient Billing Lookup</Button></Link>
+            <Link to="/billing/invoices"><Button size="sm" variant="outline">Create Invoice / PDF</Button></Link>
+            <Link to="/billing/payments"><Button size="sm" variant="outline">Collect Payment</Button></Link>
+            <Link to="/billing/receipts"><Button size="sm" variant="outline">Official Receipts</Button></Link>
+            <Link to="/billing/insurance"><Button size="sm" variant="outline">Insurance & Claims</Button></Link>
+            <Link to="/billing/refunds"><Button size="sm" variant="outline">Refund Approvals</Button></Link>
+            <Link to="/billing/expenses"><Button size="sm" variant="outline">Hospital Expenses</Button></Link>
+            <Link to="/billing/reports"><Button size="sm" variant="outline">Financial Reports</Button></Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card title="Monthly Revenue & Payment Method Mix" className="lg:col-span-6">
+              {(data?.monthlyRevenueChart || []).length > 0 && (
+                <div className="h-44 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.monthlyRevenueChart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Bar dataKey="revenue" fill="#B45309" name="Monthly Revenue" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                {(data?.paymentMethodBreakdown || []).map((pm) => (
+                  <Badge key={pm.method} tone="brand">{pm.method}: {formatCurrency(pm.amount)}</Badge>
+                ))}
+              </div>
+            </Card>
+
+            <Card title="Recent Transactions & Pending Payments" className="lg:col-span-6">
               <div className="space-y-2 text-xs">
-                {data.recentInvoices.map((inv) => (
-                  <div key={inv.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                    <div>
-                      <p className="font-semibold">{inv.invoiceNo} • {inv.patient?.firstName} {inv.patient?.lastName}</p>
-                      <p className="text-[11px] text-[#626A73]">Total {formatCurrency(inv.totalAmount)} • Paid {formatCurrency(inv.paidAmount)}</p>
-                    </div>
-                    <Badge tone={inv.status === 'PAID' ? 'success' : 'amber'}>{inv.status}</Badge>
+                {(data?.recentTransactions || data?.recentPayments || []).slice(0, 5).map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                    <span><strong className="font-mono">{tx.receiptNo}</strong> • {tx.method}</span>
+                    <Badge tone="teal">{formatCurrency(tx.amount)}</Badge>
+                  </div>
+                ))}
+                {(data?.pendingPayments || []).slice(0, 4).map((inv) => (
+                  <div key={inv.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/40 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/20">
+                    <span>Pending {inv.invoiceNo} • {inv.patient?.firstName} {inv.patient?.lastName}</span>
+                    <Badge tone="amber">{formatCurrency(Number(inv.totalAmount) - Number(inv.paidAmount))}</Badge>
                   </div>
                 ))}
               </div>
-            )}
-          </Card>
+            </Card>
+          </div>
 
-          <Card title="Insurance Claims & Refunds" className="lg:col-span-5">
-            <div className="space-y-2 text-xs">
-              {(data?.claims || []).length === 0 && (data?.refunds || []).length === 0 ? (
-                <p className="text-[#626A73]">No pending insurance claims or refunds.</p>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card title="Recent Invoices & Outstanding Balances" className="lg:col-span-7">
+              {(data?.recentInvoices || []).length === 0 ? (
+                <p className="text-xs text-[#626A73]">No invoices recorded yet.</p>
               ) : (
-                <>
-                  {(data?.claims || []).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                      <span>{c.provider?.name} • {c.policyNumber}</span>
-                      <Badge tone="brand">{c.status}</Badge>
+                <div className="space-y-2 text-xs">
+                  {data.recentInvoices.map((inv) => (
+                    <div key={inv.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                      <div>
+                        <p className="font-semibold">{inv.invoiceNo} • {inv.patient?.firstName} {inv.patient?.lastName}</p>
+                        <p className="text-[11px] text-[#626A73]">Total {formatCurrency(inv.totalAmount)} • Paid {formatCurrency(inv.paidAmount)}</p>
+                      </div>
+                      <Badge tone={inv.status === 'PAID' ? 'teal' : 'amber'}>{inv.status}</Badge>
                     </div>
                   ))}
-                  {(data?.refunds || []).map((rf) => (
-                    <div key={rf.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
-                      <span>Refund {rf.refundNo}</span>
-                      <Badge tone="amber">{formatCurrency(rf.amount)}</Badge>
-                    </div>
-                  ))}
-                </>
+                </div>
               )}
-            </div>
-          </Card>
+            </Card>
+
+            <Card title="Insurance Claims & Refunds" className="lg:col-span-5">
+              <div className="space-y-2 text-xs">
+                {(data?.claims || []).length === 0 && (data?.refunds || []).length === 0 ? (
+                  <p className="text-[#626A73]">No pending insurance claims or refunds.</p>
+                ) : (
+                  <>
+                    {(data?.claims || []).map((c) => (
+                      <div key={c.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                        <span>{c.provider?.name} • {c.policyNumber}</span>
+                        <Badge tone="brand">{c.status}</Badge>
+                      </div>
+                    ))}
+                    {(data?.refunds || []).map((rf) => (
+                      <div key={rf.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
+                        <span>Refund {rf.refundNo}</span>
+                        <Badge tone="amber">{formatCurrency(rf.amount)}</Badge>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            </Card>
+          </div>
         </div>
       )}
 
       {portalKey === 'PATIENT' && (
         <div className="space-y-6">
+          <div className="flex flex-wrap gap-2">
+            <Link to="/patient/appointments"><Button size="sm">Book Appointment</Button></Link>
+            <Link to="/patient/queue"><Button size="sm" variant="outline">Track Live Token</Button></Link>
+            <Link to="/patient/medical-records"><Button size="sm" variant="outline">Medical Records</Button></Link>
+            <Link to="/patient/prescriptions"><Button size="sm" variant="outline">E-Prescriptions</Button></Link>
+            <Link to="/patient/reports"><Button size="sm" variant="outline">Lab & Imaging Reports</Button></Link>
+            <Link to="/patient/bills"><Button size="sm" variant="outline">Pay Bills & Receipts</Button></Link>
+          </div>
           {data?.patient && (
             <Card title="My Personal Health Profile">
               <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">

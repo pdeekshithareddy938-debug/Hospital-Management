@@ -39,6 +39,29 @@ import {
   NurseNotificationsModule,
   NurseReportsModule,
 } from './nurse/NurseWardShiftReportsModules';
+import {
+  BillingPatientLookupModule,
+  BillingInvoicesModule,
+  BillingServiceCatalogModule,
+} from './billing/BillingPatientsInvoicesModule';
+import { BillingPaymentsModule, BillingReceiptsModule } from './billing/BillingPaymentsReceiptsModule';
+import { BillingInsuranceModule as BillingTpaInsuranceModule, BillingRefundsModule } from './billing/BillingInsuranceRefundsModule';
+import {
+  BillingTaxDiscountsModule,
+  BillingExpensesModule,
+  BillingReportsModule,
+} from './billing/BillingTaxExpensesReportsModule';
+import {
+  PatientProfileModule,
+  PatientAppointmentsQueueModule,
+} from './patient/PatientProfileBookingQueueModule';
+import {
+  PatientMedicalRecordsModule,
+  PatientPrescriptionsModule,
+  PatientDiagnosticsReportsModule,
+  PatientBillingPortalModule,
+  PatientNotificationsModule,
+} from './patient/PatientRecordsPrescriptionsReportsModule';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -49,6 +72,7 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
   const { user } = useAuth();
   const { portal, submodule } = getSubmodule(portalId, submoduleSlug);
   const isSuperAdmin = user?.role === USER_ROLES.SUPER_ADMIN || user?.role === USER_ROLES.HOSPITAL_ADMIN;
+  const isPatientPortalUser = user?.role === USER_ROLES.PATIENT || user?.role === USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT;
 
   if (!hasRoleAccess(user?.role, portal.allowedRoles)) {
     return <UnauthorizedPage />;
@@ -98,6 +122,30 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
   if (submoduleSlug === 'nurse-admission-discharge') return <NursePatientAssessmentModule mode="discharge-support" />;
   if (submoduleSlug === 'nurse-notifications') return <NurseNotificationsModule />;
   if (submoduleSlug === 'nurse-reports') return <NurseReportsModule />;
+
+  // Phase 9 Dedicated Billing & Finance Submodules
+  if (submoduleSlug === 'billing-patients') return <BillingPatientLookupModule />;
+  if (submoduleSlug === 'billing-invoices') return <BillingInvoicesModule />;
+  if (submoduleSlug === 'billing-services') return <BillingServiceCatalogModule />;
+  if (submoduleSlug === 'billing-payments') return <BillingPaymentsModule />;
+  if (submoduleSlug === 'billing-receipts') return <BillingReceiptsModule />;
+  if (submoduleSlug === 'billing-insurance') return <BillingTpaInsuranceModule />;
+  if (submoduleSlug === 'billing-refunds') return <BillingRefundsModule />;
+  if (submoduleSlug === 'billing-tax') return <BillingTaxDiscountsModule />;
+  if (submoduleSlug === 'billing-expenses') return <BillingExpensesModule />;
+  if (submoduleSlug === 'billing-reports') return <BillingReportsModule />;
+
+  // Phase 10 Dedicated Patient Portal Submodules
+  if (isPatientPortalUser) {
+    if (submoduleSlug === 'patient-portal') return <PatientProfileModule />;
+    if (submoduleSlug === 'appointment-booking') return <PatientAppointmentsQueueModule mode="appointments" />;
+    if (submoduleSlug === 'patient-queue') return <PatientAppointmentsQueueModule mode="queue" />;
+    if (submoduleSlug === 'pds-medical-history') return <PatientMedicalRecordsModule />;
+    if (submoduleSlug === 'electronic-prescriptions') return <PatientPrescriptionsModule />;
+    if (submoduleSlug === 'laboratory-reports') return <PatientDiagnosticsReportsModule />;
+    if (submoduleSlug === 'online-payments') return <PatientBillingPortalModule />;
+    if (submoduleSlug === 'patient-notifications') return <PatientNotificationsModule />;
+  }
 
   switch (submodule.engine) {
     case 'portal-dashboard':

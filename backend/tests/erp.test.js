@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from '../src/utils/password.js';
 import { generateOpaqueToken, hashOpaqueToken, signAccessToken, verifyAccessToken } from '../src/utils/jwt.js';
 import { ALL_ROLES, PORTAL_LOGIN_CONFIG, ROLE_PERMISSIONS, USER_ROLES, hasPermission } from '../src/config/roles.js';
 import { evaluateVitalAlerts, parseVitalMetadata } from '../src/controllers/nurseController.js';
+import { moneyRound } from '../src/controllers/financeController.js';
 
 test('All 23 hospital roles have explicit RBAC permission definitions', () => {
   assert.equal(ALL_ROLES.length, 23);
@@ -91,4 +92,13 @@ test('Nurse vital sign threshold analyzer flags abnormal readings accurately wit
   assert.equal(meta.heightCm, 170);
   assert.equal(meta.bloodGlucose, 115);
   assert.equal(meta.clinicalNotes, 'Resting');
+});
+
+test('Phase 9 & 10 decimal money rounding and patient/billing permission boundaries', () => {
+  assert.equal(moneyRound(100.1 + 200.2), 300.3);
+  assert.equal(moneyRound(1250.345), 1250.35);
+  assert.equal(hasPermission(USER_ROLES.BILLING_STAFF, 'billing:manage'), true);
+  assert.equal(hasPermission(USER_ROLES.BILLING_STAFF, 'clinical:write'), false);
+  assert.equal(hasPermission(USER_ROLES.PATIENT, 'portal:self'), true);
+  assert.equal(hasPermission(USER_ROLES.PATIENT, 'patients:read'), false);
 });

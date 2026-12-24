@@ -550,57 +550,121 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   }
 
   if (portalKey === 'BILLING') {
-    const [todaysRevenueAgg, invoices, payments, claims, refunds] = await Promise.all([
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { invoice: { branch: { hospitalId } }, paidAt: { gte: todayStart }, isRefund: false },
-      }),
+    const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+    const [invoicesAll, paymentsAll, claims, pendingRefundReqs, approvedRefunds, expensesAll] = await Promise.all([
       prisma.invoice.findMany({
         where: { branch: { hospitalId } },
         include: { patient: { select: { mrn: true, firstName: true, lastName: true } } },
         orderBy: { issuedAt: 'desc' },
-        take: 25,
+        take: 200,
       }),
       prisma.payment.findMany({
         where: { invoice: { branch: { hospitalId } }, isRefund: false },
+        include: { invoice: { select: { invoiceNo: true, patient: { select: { mrn: true, firstName: true, lastName: true } } } } },
         orderBy: { paidAt: 'desc' },
-        take: 15,
+        take: 200,
       }),
       prisma.insuranceClaim.findMany({
         where: { patient: { hospitalId } },
         include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, provider: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
-        take: 12,
+        take: 20,
+      }),
+      prisma.departmentRecord.findMany({
+        where: { branch: { hospitalId }, moduleSlug: 'billing-refund-requests', status: 'PENDING_APPROVAL' },
+        orderBy: { createdAt: 'desc' },
       }),
       prisma.refund.findMany({
         where: { invoice: { branch: { hospitalId } } },
         orderBy: { refundedAt: 'desc' },
-        take: 12,
+        take: 15,
+      }),
+      prisma.expense.findMany({
+        where: { branch: { hospitalId } },
+        orderBy: { incurredAt: 'desc' },
+        take: 150,
       }),
     ]);
 
-    const pendingInvoices = invoices.filter((i) => ['PENDING', 'PARTIALLY_PAID'].includes(i.status));
-    const outstandingAmount = pendingInvoices.reduce((s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)), 0);
-    const totalPaymentsAmount = payments.reduce((s, p) => s + Number(p.amount), 0);
+    const totalRevenue = paymentsAll.reduce((s, p) => s + Number(p.amount), 0);
+    const todaysRevenue = paymentsAll.filter((p) => new Date(p.paidAt) >= todayStart).reduce((s, p) => s + Number(p.amount), 0);
+    const monthlyRevenue = paymentsAll.filter((p) => new Date(p.paidAt) >= monthStart).reduce((s, p) => s + Number(p.amount), 0);
+
+    const paidInvoicesList = invoicesAll.filter((i) => i.status === 'PAID');
+    const pendingInvoicesList = invoicesAll.filter((i) => i.status === 'PENDING');
+    const partialInvoicesList = invoicesAll.filter((i) => i.status === 'PARTIALLY_PAID');
+    const overdueInvoicesList = invoicesAll.filter((i) => {
+      const due = i.lineItems?.dueDate ? new Date(i.lineItems.dueDate) : null;
+      return due && due.getTime() < Date.now() && ['PENDING', 'PARTIALLY_PAID'].includes(i.status) && Number(i.totalAmount) > Number(i.paidAmount);
+    });
+    const openBalanceInvoices = invoicesAll.filter((i) => ['PENDING', 'PARTIALLY_PAID'].includes(i.status));
+    const outstandingBalances = openBalanceInvoices.reduce((s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)), 0);
+    const totalExpenses = expensesAll.reduce((s, e) => s + Number(e.amount), 0);
+
+    // Charts
+    const dailyMap = new Map();
+    for (let d = 6; d >= 0; d--) {
+      const dt = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+      dailyMap.set(dt, 0);
+    }
+    for (const p of paymentsAll) {
+      const key = new Date(p.paidAt).toISOString().slice(0, 10);
+      if (dailyMap.has(key)) dailyMap.set(key, Number((dailyMap.get(key) + Number(p.amount)).toFixed(2)));
+    }
+    const dailyRevenueChart = Array.from(dailyMap.entries()).map(([date, revenue]) => ({ date: date.slice(5), revenue }));
+
+    const monthlyMap = new Map();
+    for (const p of paymentsAll) {
+      const mKey = new Date(p.paidAt).toISOString().slice(0, 7);
+      monthlyMap.set(mKey, Number(((monthlyMap.get(mKey) || 0) + Number(p.amount)).toFixed(2)));
+    }
+    const monthlyRevenueChart = Array.from(monthlyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([month, revenue]) => ({ month, revenue }));
+
+    const methodMap = new Map();
+    for (const p of paymentsAll) {
+      methodMap.set(p.method, Number(((methodMap.get(p.method) || 0) + Number(p.amount)).toFixed(2)));
+    }
+    const paymentMethodBreakdown = Array.from(methodMap.entries()).map(([method, amount]) => ({ method, amount }));
+
+    const billingNotifs = notifications.filter((n) => !n.role || ['BILLING_STAFF', 'ACCOUNTANT', 'INSURANCE_MANAGER'].includes(n.role));
 
     return res.status(200).json({
       success: true,
       data: {
         portalKey,
         metrics: {
-          todaysRevenue: Number(todaysRevenueAgg._sum.amount || 0),
-          pendingBills: pendingInvoices.length,
-          completedPayments: payments.length,
-          completedPaymentsAmount: totalPaymentsAmount,
-          outstandingPayments: outstandingAmount,
+          totalRevenue,
+          todaysRevenue,
+          monthlyRevenue,
+          totalInvoices: invoicesAll.length,
+          paidInvoices: paidInvoicesList.length,
+          pendingBills: openBalanceInvoices.length,
+          pendingInvoices: pendingInvoicesList.length,
+          partiallyPaidInvoices: partialInvoicesList.length,
+          overdueInvoices: overdueInvoicesList.length,
+          completedPayments: paymentsAll.length,
+          completedPaymentsAmount: totalRevenue,
+          outstandingPayments: outstandingBalances,
+          outstandingBalances,
           insuranceClaims: claims.filter((c) => ['PRE_AUTH_REQUESTED', 'SUBMITTED', 'UNDER_REVIEW'].includes(c.status)).length,
-          refundRequests: refunds.length,
+          pendingRefunds: pendingRefundReqs.length,
+          refundRequests: pendingRefundReqs.length + approvedRefunds.length,
+          totalExpenses,
         },
-        recentInvoices: invoices,
-        recentPayments: payments,
-        claims,
-        refunds,
-        notifications,
+        dailyRevenueChart,
+        monthlyRevenueChart,
+        paymentMethodBreakdown,
+        recentInvoices: invoicesAll.slice(0, 12),
+        pendingPayments: openBalanceInvoices.slice(0, 12),
+        recentTransactions: paymentsAll.slice(0, 12),
+        recentPayments: paymentsAll.slice(0, 12),
+        claims: claims.slice(0, 10),
+        refunds: approvedRefunds.slice(0, 10),
+        pendingRefundRequests: pendingRefundReqs.slice(0, 10),
+        notifications: billingNotifs,
       },
     });
   }
@@ -632,7 +696,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
     });
   }
 
-  const [appointments, prescriptions, labReports, invoices, followUps, medicalRecords] = await Promise.all([
+  const [appointments, prescriptions, labReports, invoices, followUps, medicalRecords, patientClaims, patientRefunds] = await Promise.all([
     prisma.appointment.findMany({
       where: { patientId: patient.id },
       include: { doctor: { include: { user: { select: { firstName: true, lastName: true } } } }, department: { select: { name: true } } },
@@ -652,6 +716,7 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
     }),
     prisma.invoice.findMany({
       where: { patientId: patient.id },
+      include: { payments: true },
       orderBy: { issuedAt: 'desc' },
       take: 15,
     }),
@@ -663,6 +728,17 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
     prisma.medicalRecord.findMany({
       where: { patientId: patient.id },
       orderBy: { recordedAt: 'desc' },
+      take: 10,
+    }),
+    prisma.insuranceClaim.findMany({
+      where: { patientId: patient.id },
+      include: { provider: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    }),
+    prisma.refund.findMany({
+      where: { invoice: { patientId: patient.id } },
+      orderBy: { refundedAt: 'desc' },
       take: 10,
     }),
   ]);
@@ -690,6 +766,8 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       prescriptions,
       labReports,
       invoices,
+      claims: patientClaims,
+      refunds: patientRefunds,
       followUps,
       medicalRecords,
       notifications,

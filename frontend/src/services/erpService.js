@@ -67,13 +67,74 @@ export const erpService = {
   dispenseMedicine: (data) => apiRequest('/pharmacy/dispense', { method: 'POST', body: JSON.stringify(data) }),
   returnMedicine: (data) => apiRequest('/pharmacy/returns', { method: 'POST', body: JSON.stringify(data) }),
 
-  listInvoices: () => apiRequest('/billing/invoices').then((r) => r.data.invoices),
+  listInvoices: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/billing/invoices${query ? `?${query}` : ''}`).then((r) => r.data.invoices);
+  },
   createInvoice: (data) => apiRequest('/billing/invoices', { method: 'POST', body: JSON.stringify(data) }),
+  updateDraftInvoice: (id, data) => apiRequest(`/billing/invoices/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  cancelInvoice: (id, reason) => apiRequest(`/billing/invoices/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   recordPayment: (data) => apiRequest('/billing/payments', { method: 'POST', body: JSON.stringify(data) }),
+  listReceipts: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/billing/receipts${query ? `?${query}` : ''}`).then((r) => r.data.receipts);
+  },
+  listBillingServices: () => apiRequest('/billing/services').then((r) => r.data.services),
+  upsertBillingService: (data) => apiRequest('/billing/services', { method: 'POST', body: JSON.stringify(data) }),
+  searchBillingPatients: (q = '') => apiRequest(`/billing/patients${q ? `?q=${encodeURIComponent(q)}` : ''}`).then((r) => r.data.patients),
+  getPatientBillingProfile: (id) => apiRequest(`/billing/patients/${id}`).then((r) => r.data),
   listExpenses: () => apiRequest('/billing/expenses').then((r) => r.data.expenses),
   createExpense: (data) => apiRequest('/billing/expenses', { method: 'POST', body: JSON.stringify(data) }),
+  decideExpense: (id, data) => apiRequest(`/billing/expenses/${id}/decision`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listProviders: () => apiRequest('/billing/providers').then((r) => r.data.providers),
+  createProvider: (data) => apiRequest('/billing/providers', { method: 'POST', body: JSON.stringify(data) }),
+  listPatientPolicies: () => apiRequest('/billing/policies').then((r) => r.data.policies),
+  upsertPatientPolicy: (data) => apiRequest('/billing/policies', { method: 'POST', body: JSON.stringify(data) }),
   listClaims: () => apiRequest('/billing/insurance-claims').then((r) => r.data),
   createClaim: (data) => apiRequest('/billing/insurance-claims', { method: 'POST', body: JSON.stringify(data) }),
+  updateClaimStatus: (id, data) => apiRequest(`/billing/insurance-claims/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listRefunds: () => apiRequest('/billing/refunds').then((r) => r.data),
+  requestRefund: (data) => apiRequest('/billing/refunds/request', { method: 'POST', body: JSON.stringify(data) }),
+  decideRefund: (id, data) => apiRequest(`/billing/refunds/${id}/decision`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getTaxDiscountConfig: () => apiRequest('/billing/tax-config').then((r) => r.data.config),
+  updateTaxDiscountConfig: (data) => apiRequest('/billing/tax-config', { method: 'PUT', body: JSON.stringify(data) }),
+  getFinanceReport: (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/billing/reports/${reportType}${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+
+  // Phase 10 Patient Portal APIs
+  getPatientSelfProfile: () => apiRequest('/patient-portal/profile').then((r) => r.data),
+  updatePatientSelfProfile: (data) => apiRequest('/patient-portal/profile', { method: 'PATCH', body: JSON.stringify(data) }),
+  listPatientBookableDoctors: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, String(v));
+    });
+    const query = qs.toString();
+    return apiRequest(`/patient-portal/doctors${query ? `?${query}` : ''}`).then((r) => r.data);
+  },
+  listPatientOwnAppointments: () => apiRequest('/patient-portal/appointments').then((r) => r.data),
+  bookPatientOwnAppointment: (data) => apiRequest('/patient-portal/appointments', { method: 'POST', body: JSON.stringify(data) }),
+  reschedulePatientOwnAppointment: (id, data) =>
+    apiRequest(`/patient-portal/appointments/${id}/reschedule`, { method: 'PATCH', body: JSON.stringify(data) }),
+  cancelPatientOwnAppointment: (id, reason) =>
+    apiRequest(`/patient-portal/appointments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  getPatientMedicalRecords: () => apiRequest('/patient-portal/medical-records').then((r) => r.data),
+  getPatientDiagnosticReports: () => apiRequest('/patient-portal/diagnostic-reports').then((r) => r.data),
+  listPatientNotifications: () => apiRequest('/patient-portal/notifications').then((r) => r.data.notifications),
 
   listBranches: () => apiRequest('/admin/branches').then((r) => r.data.branches),
   createBranch: (data) => apiRequest('/admin/branches', { method: 'POST', body: JSON.stringify(data) }),
