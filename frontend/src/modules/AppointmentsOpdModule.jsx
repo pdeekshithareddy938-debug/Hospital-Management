@@ -18,18 +18,36 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
   const [deptFilter, setDeptFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [medicines, setMedicines] = useState([]);
   const [aptForm, setAptForm] = useState({ patientId: '', doctorId: '', departmentId: '', scheduledAt: '', reason: '' });
-  const [opdForm, setOpdForm] = useState({ appointmentId: '', patientId: '', doctorId: '', bp: '120/80', temp: '98.6', diagnosis: '', treatmentPlan: '' });
+  const [opdForm, setOpdForm] = useState({
+    appointmentId: '',
+    patientId: '',
+    doctorId: '',
+    bp: '120/80',
+    temp: '98.6',
+    symptoms: '',
+    diagnosis: '',
+    treatmentPlan: '',
+    followUpDate: '',
+    medicineName: '',
+    dosage: '500mg',
+    frequency: '1-0-1',
+    durationDays: 5,
+    quantity: 10,
+  });
 
   const loadAll = async () => {
     try {
-      const [apts, pats, pub] = await Promise.all([
+      const [apts, pats, pub, meds] = await Promise.all([
         erpService.listAppointments(),
         erpService.listPatients(),
         erpService.getPublicHome(),
+        erpService.listPharmacyMedicines().catch(() => []),
       ]);
       setAppointments(apts);
       setPatients(pats);
+      setMedicines(meds || []);
       setMeta({ doctors: pub.doctors || [], departments: pub.departments || [] });
       if (pats[0] && pub.doctors[0] && pub.departments[0]) {
         setAptForm((p) => ({
@@ -87,8 +105,21 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
         patientId: opdForm.patientId,
         doctorId: opdForm.doctorId,
         vitalsJson: { bp: opdForm.bp, temp: opdForm.temp },
+        symptoms: opdForm.symptoms || null,
         diagnosis: opdForm.diagnosis,
         treatmentPlan: opdForm.treatmentPlan,
+        followUpDate: opdForm.followUpDate || null,
+        prescriptionItems: opdForm.medicineName?.trim()
+          ? [
+              {
+                medicineName: opdForm.medicineName.trim(),
+                dosage: opdForm.dosage || '500mg',
+                frequency: opdForm.frequency || '1-0-1',
+                durationDays: Number(opdForm.durationDays || 5),
+                quantity: Number(opdForm.quantity || 10),
+              },
+            ]
+          : undefined,
       });
       addToast({ title: 'OPD Consultation Saved', message: 'Clinical visit stored in PostgreSQL.', tone: 'success' });
       setOpenOpd(false);
@@ -121,7 +152,7 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
         <div className="flex flex-wrap gap-2 text-xs">
           {(meta.doctors || []).map((d) => (
             <Badge key={d.id} tone={d.isAvailable !== false ? 'success' : 'amber'}>
-              Dr. {d.user?.firstName} {d.user?.lastName} ({d.department?.name || 'OPD'}) • {d.isAvailable !== false ? 'Available' : 'Unavailable'}
+              {d.name || `Dr. ${d.user?.firstName || ''} ${d.user?.lastName || ''}`.trim()} ({d.department || d.department?.name || 'OPD'}) • {d.isAvailable !== false ? 'Available' : 'Unavailable'}
             </Badge>
           ))}
         </div>
@@ -138,7 +169,9 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
           />
           <select value={doctorFilter} onChange={(e) => setDoctorFilter(e.target.value)} className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
             <option value="">All Doctors</option>
-            {(meta.doctors || []).map((d) => <option key={d.id} value={d.id}>Dr. {d.user?.firstName} {d.user?.lastName}</option>)}
+            {(meta.doctors || []).map((d) => (
+              <option key={d.id} value={d.id}>{d.name || `Dr. ${d.user?.firstName || ''} ${d.user?.lastName || ''}`.trim()}</option>
+            ))}
           </select>
           <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="h-9 rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
             <option value="">All Departments</option>
@@ -256,8 +289,33 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
       <Modal isOpen={openOpd} onClose={() => setOpenOpd(false)} title="Record OPD Consultation">
         <form onSubmit={handleRecordOpd} className="space-y-3">
           <div className="space-y-1">
+            <label className="text-xs font-medium">Checked-In Appointment (Optional)</label>
+            <select
+              className="h-9 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+              value={opdForm.appointmentId}
+              onChange={(e) => {
+                const apt = appointments.find((a) => a.id === e.target.value);
+                setOpdForm((prev) => ({
+                  ...prev,
+                  appointmentId: e.target.value,
+                  patientId: apt?.patientId || prev.patientId,
+                  doctorId: apt?.doctorId || prev.doctorId,
+                }));
+              }}
+            >
+              <option value="">Walk-in / Unlinked Consultation</option>
+              {appointments
+                .filter((a) => !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(a.status))
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    Token #{a.tokenNumber} — {a.patient?.firstName} {a.patient?.lastName} ({a.status})
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="space-y-1">
             <label className="text-xs font-medium">Patient</label>
-            <select className="h-10 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={opdForm.patientId} onChange={(e) => setOpdForm({ ...opdForm, patientId: e.target.value })}>
+            <select className="h-9 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={opdForm.patientId} onChange={(e) => setOpdForm({ ...opdForm, patientId: e.target.value })}>
               {patients.map((p) => <option key={p.id} value={p.id}>{p.mrn} — {p.firstName} {p.lastName}</option>)}
             </select>
           </div>
@@ -265,8 +323,25 @@ export function AppointmentsOpdModule({ mode = 'appointments' }) {
             <Input id="opd-bp" label="BP (mmHg)" value={opdForm.bp} onChange={(e) => setOpdForm({ ...opdForm, bp: e.target.value })} />
             <Input id="opd-tp" label="Temp (°F)" value={opdForm.temp} onChange={(e) => setOpdForm({ ...opdForm, temp: e.target.value })} />
           </div>
+          <Input id="opd-sym" label="Symptoms / Presenting Complaints" value={opdForm.symptoms} onChange={(e) => setOpdForm({ ...opdForm, symptoms: e.target.value })} />
           <Input id="opd-dx" label="Clinical Diagnosis" required value={opdForm.diagnosis} onChange={(e) => setOpdForm({ ...opdForm, diagnosis: e.target.value })} />
           <Input id="opd-pl" label="Treatment Plan" required value={opdForm.treatmentPlan} onChange={(e) => setOpdForm({ ...opdForm, treatmentPlan: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input id="opd-fu" type="date" label="Follow-Up Date" value={opdForm.followUpDate} onChange={(e) => setOpdForm({ ...opdForm, followUpDate: e.target.value })} />
+            <div className="space-y-1">
+              <label className="text-xs font-medium">E-Prescription Medicine (Optional)</label>
+              <input
+                list="opd-med-list"
+                placeholder="Select or type medicine"
+                value={opdForm.medicineName}
+                onChange={(e) => setOpdForm({ ...opdForm, medicineName: e.target.value })}
+                className="h-9 w-full rounded-lg border border-[#E8EAED] px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+              />
+              <datalist id="opd-med-list">
+                {medicines.map((m) => <option key={m.id} value={m.brandName} />)}
+              </datalist>
+            </div>
+          </div>
           <Button type="submit" className="w-full">Save Consultation</Button>
         </form>
       </Modal>

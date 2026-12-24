@@ -66,7 +66,14 @@ export function BedsIpdEmergencyModule({ view = 'beds' }) {
 
   const handleDischarge = async (id) => {
     try {
-      await erpService.dischargeAdmission(id, 'Clinically stable at discharge.');
+      await erpService.dischargeAdmission(id, {
+        doctorCleared: true,
+        nursingCleared: true,
+        pharmacyCleared: true,
+        billingCleared: true,
+        insuranceCleared: true,
+        dischargeSummary: 'Clinically stable at discharge.',
+      });
       addToast({ title: 'Discharged', message: 'Bed released to CLEANING status.', tone: 'success' });
       load();
     } catch (err) {

@@ -304,21 +304,109 @@ export function DepartmentLedgerModule({ fixedSlug = null }) {
 }
 
 export function DedicatedOpsModule({ kind }) {
+  const { addToast } = useToast();
   if (kind === 'operation-theatre' || kind === 'ambulance') {
     return <OperationsOtAmbulanceModule kind={kind} />;
   }
-  const [data, setData] = useState(null);
+  const [units, setUnits] = useState([]);
+  const [form, setForm] = useState({ bagNumber: '', bloodGroup: 'O+', component: 'PRBC', expiresAt: '' });
+  const [loading, setLoading] = useState(true);
+
+  const loadUnits = () => {
+    setLoading(true);
+    erpService
+      .listBloodBank()
+      .then((res) => setUnits(res || []))
+      .catch((err) => addToast({ title: 'Blood Bank Load Error', message: err.message, tone: 'error' }))
+      .finally(() => setLoading(false));
+  };
+
   useEffect(() => {
-    erpService.listBloodBank().then(setData).catch(() => {});
+    loadUnits();
   }, [kind]);
+
+  const handleAddUnit = async (e) => {
+    e.preventDefault();
+    try {
+      await erpService.createBloodUnit(form);
+      addToast({ title: 'Blood Unit Registered', message: `Bag ${form.bagNumber} added to inventory.`, tone: 'success' });
+      setForm({ bagNumber: '', bloodGroup: 'O+', component: 'PRBC', expiresAt: '' });
+      loadUnits();
+    } catch (err) {
+      addToast({ title: 'Registration Error', message: err.message, tone: 'error' });
+    }
+  };
+
+  const handleStatusChange = async (id, status) => {
+    try {
+      await erpService.updateBloodUnit(id, { status });
+      addToast({ title: 'Status Updated', message: `Unit marked ${status}.`, tone: 'info' });
+      loadUnits();
+    } catch (err) {
+      addToast({ title: 'Update Error', message: err.message, tone: 'error' });
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Blood Bank & Component Inventory</h1>
-      <Card title="Live PostgreSQL Records">
-        <pre className="overflow-x-auto text-xs text-[#172B3A] dark:text-slate-200">
-          {JSON.stringify(data, null, 2)}
-        </pre>
+      <div>
+        <h1 className="text-2xl font-bold">Blood Bank & Component Inventory</h1>
+        <p className="text-xs text-[#626A73] dark:text-slate-400">
+          PostgreSQL component tracking across PRBC, Whole Blood, Platelets, FFP, and Cryo units.
+        </p>
+      </div>
+
+      <Card title="Register Cross-Matched Blood Unit">
+        <form onSubmit={handleAddUnit} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+          <Input id="bb-bag" label="Bag Number" placeholder="BB-2026-A-01" required value={form.bagNumber} onChange={(e) => setForm({ ...form, bagNumber: e.target.value })} />
+          <div>
+            <label className="mb-1 block text-xs font-medium">Blood Group</label>
+            <select className="h-9 w-full rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}>
+              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">Component</label>
+            <select className="h-9 w-full rounded-lg border border-[#E8EAED] px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={form.component} onChange={(e) => setForm({ ...form, component: e.target.value })}>
+              {['PRBC', 'WHOLE_BLOOD', 'FFP', 'PLATELETS', 'CRYO'].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <Input id="bb-exp" type="date" label="Expiry Date" required value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
+          <div className="flex items-end">
+            <Button type="submit" icon={Plus} className="w-full">Add Bag</Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card title="Live Blood Bank Inventory">
+        {loading ? (
+          <p className="text-xs text-[#626A73]">Loading PostgreSQL blood units...</p>
+        ) : units.length === 0 ? (
+          <p className="text-xs text-[#626A73]">No blood component units recorded.</p>
+        ) : (
+          <div className="space-y-2">
+            {units.map((u) => (
+              <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8EAED] p-3 text-xs dark:border-slate-800">
+                <div>
+                  <p className="font-semibold">{u.bagNumber} • {u.bloodGroup} ({u.component})</p>
+                  <p className="text-[#626A73]">Collected: {formatDateTime(u.collectedAt)} • Expires: {formatDateTime(u.expiresAt)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={u.status === 'AVAILABLE' ? 'teal' : u.status === 'ISSUED' ? 'brand' : 'amber'}>{u.status}</Badge>
+                  <select
+                    value={u.status}
+                    onChange={(e) => handleStatusChange(u.id, e.target.value)}
+                    className="rounded border border-[#E8EAED] px-2 py-1 text-xs dark:border-slate-700 dark:bg-[#0B1320]"
+                  >
+                    {['AVAILABLE', 'RESERVED', 'ISSUED', 'QUARANTINED', 'EXPIRED'].map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   );

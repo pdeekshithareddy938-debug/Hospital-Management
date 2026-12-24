@@ -93,7 +93,7 @@ export function PortalDashboardView({ portal }) {
       { label: 'Pending Reports', value: m.pendingLabs },
       { label: 'Radiology Orders', value: m.radiologyCount },
       { label: 'Blood Units Available', value: m.bloodUnits },
-      { label: 'Active Dialysis Sessions', value: 0 },
+      { label: 'Active Dialysis Sessions', value: m.dialysisSessions ?? 0 },
       { label: 'Active Departments', value: m.totalDepartments },
     ],
     'pharmacy-inventory': [
@@ -104,7 +104,7 @@ export function PortalDashboardView({ portal }) {
       { label: 'Purchase Orders', value: m.purchaseOrders },
       { label: 'Pending Deliveries', value: m.purchaseOrders },
       { label: 'Inventory Value', value: formatCurrency(m.inventoryValue) },
-      { label: 'Equipment Alerts', value: 0 },
+      { label: 'Equipment Alerts', value: m.equipmentAlerts ?? 0 },
     ],
     'finance-insurance': [
       { label: "Today's Revenue", value: formatCurrency(m.todaysRevenue) },
@@ -113,7 +113,7 @@ export function PortalDashboardView({ portal }) {
       { label: 'Outstanding Balances', value: formatCurrency(m.outstanding) },
       { label: 'Pending Insurance Claims', value: m.claimsPending },
       { label: 'Recorded Expenses', value: formatCurrency(m.expensesTotal) },
-      { label: 'Refunds Tracked', value: formatCurrency(0) },
+      { label: 'Refunds Tracked', value: formatCurrency(m.refundsTotal ?? 0) },
       { label: 'Active Revenue Units', value: m.totalDepartments },
     ],
     'hospital-operations': [
@@ -124,7 +124,7 @@ export function PortalDashboardView({ portal }) {
       { label: 'Occupied Beds', value: m.occupiedBeds },
       { label: 'Emergency Cases', value: m.emergencyPatients },
       { label: 'Active Admissions', value: m.activeAdmissions },
-      { label: 'Facility Alerts', value: 0 },
+      { label: 'Facility Alerts', value: m.facilityAlerts ?? 0 },
     ],
     'patient-doctor-services':
       user?.role === USER_ROLES.PATIENT || user?.role === USER_ROLES.AUTHORIZED_PATIENT_ATTENDANT

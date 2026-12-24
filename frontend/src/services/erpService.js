@@ -394,6 +394,14 @@ export const erpService = {
   },
 
   listBloodBank: () => apiRequest('/blood-bank/units').then((r) => r.data.units),
+  createBloodUnit: (data) => apiRequest('/blood-bank/units', { method: 'POST', body: JSON.stringify(data) }),
+  updateBloodUnit: (id, data) => apiRequest(`/blood-bank/units/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listClinicalPrescriptions: (patientId = '') =>
+    apiRequest(`/clinical/prescriptions${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''}`).then((r) => r.data.prescriptions),
+  createClinicalPrescription: (data) => apiRequest('/clinical/prescriptions', { method: 'POST', body: JSON.stringify(data) }),
+  listClinicalMedicalRecords: (patientId = '') =>
+    apiRequest(`/clinical/medical-records${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''}`).then((r) => r.data),
+  createClinicalRecordEntry: (data) => apiRequest('/clinical/medical-records', { method: 'POST', body: JSON.stringify(data) }),
   listAmbulanceFleet: () => apiRequest('/ambulance/fleet').then((r) => r.data),
   listOperationTheatres: () => apiRequest('/operation-theatre/schedule').then((r) => r.data),
 

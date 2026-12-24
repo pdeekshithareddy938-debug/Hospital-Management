@@ -686,6 +686,113 @@ async function main() {
     });
   }
 
+  // 10. Baseline Doctor Schedules, Holidays, Hospital Policies & Sample Clinical Records (if empty)
+  const docUser = usersByEmail['doctor@micro360.local'];
+  const docProfile = docUser
+    ? await prisma.staffProfile.findUnique({ where: { userId: docUser.id } })
+    : null;
+
+  if (docProfile) {
+    for (const day of ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']) {
+      await prisma.appointmentSchedule.upsert({
+        where: {
+          doctorId_branchId_dayOfWeek: {
+            doctorId: docProfile.id,
+            branchId: mainBranch.id,
+            dayOfWeek: day,
+          },
+        },
+        update: {},
+        create: {
+          doctorId: docProfile.id,
+          branchId: mainBranch.id,
+          dayOfWeek: day,
+          startTime: '09:00',
+          endTime: '17:00',
+          slotDurationMin: 15,
+          maxTokens: 28,
+          isActive: true,
+        },
+      });
+    }
+  }
+
+  if ((await prisma.holiday.count()) === 0) {
+    await prisma.holiday.createMany({
+      data: [
+        { branchId: mainBranch.id, name: 'Republic Day (OPD Closed, ER 24x7)', date: new Date('2026-01-26') },
+        { branchId: mainBranch.id, name: 'Independence Day (OPD Closed, ER 24x7)', date: new Date('2026-08-15') },
+      ],
+    });
+  }
+
+  if ((await prisma.hospitalPolicy.count()) === 0) {
+    await prisma.hospitalPolicy.createMany({
+      data: [
+        {
+          hospitalId: hospital.id,
+          title: 'NABH Patient Data Confidentiality & RBAC Policy',
+          category: 'GOVERNANCE',
+          summary: 'Strict least-privilege clinical access and tamper-evident audit logging for patient records.',
+        },
+        {
+          hospitalId: hospital.id,
+          title: 'Pharmacy FEFO & Expired Stock Lock Protocol',
+          category: 'CLINICAL_SAFETY',
+          summary: 'All dispensing transactions strictly enforce batch expiry lock and First-Expiry-First-Out inventory rules.',
+        },
+      ],
+    });
+  }
+
+  if (samplePatient) {
+    if ((await prisma.allergy.count()) === 0) {
+      await prisma.allergy.create({
+        data: {
+          patientId: samplePatient.id,
+          allergen: 'Penicillin (Sample Seed)',
+          reaction: 'Mild cutaneous urticaria',
+          severity: 'MODERATE',
+        },
+      });
+    }
+    if ((await prisma.diagnosis.count()) === 0) {
+      await prisma.diagnosis.create({
+        data: {
+          patientId: samplePatient.id,
+          icdCode: 'I10',
+          description: 'Essential Primary Hypertension (Baseline Sample)',
+          isPrimary: true,
+          diagnosedBy: 'Dr. Elena Vance',
+        },
+      });
+    }
+    if (docProfile && (await prisma.treatmentPlan.count()) === 0) {
+      await prisma.treatmentPlan.create({
+        data: {
+          patientId: samplePatient.id,
+          doctorId: docProfile.id,
+          title: 'Baseline Hypertension Monitoring Plan (Sample)',
+          goals: 'Maintain resting BP < 130/80 mmHg',
+          instructions: 'Low-sodium DASH diet, home BP monitoring twice weekly, follow-up in 14 days.',
+          status: 'ACTIVE',
+        },
+      });
+    }
+    if ((await prisma.medicalRecord.count()) === 0) {
+      await prisma.medicalRecord.create({
+        data: {
+          patientId: samplePatient.id,
+          recordType: 'CONSULTATION',
+          title: 'Initial Baseline Cardiology Assessment (Sample)',
+          summary: 'Routine cardiac wellness baseline review recorded with ECG within normal sinus rhythm.',
+          recordedBy: 'Dr. Elena Vance',
+          isConfidential: false,
+        },
+      });
+    }
+  }
+
   console.log('Seed complete for MICRO360 Enterprise ERP (micro360_erp).');
   console.log('Development Super Admin: superadmin@micro360.local');
 }

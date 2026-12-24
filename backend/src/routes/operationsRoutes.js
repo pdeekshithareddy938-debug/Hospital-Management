@@ -10,6 +10,8 @@ import {
   scheduleSurgerySchema,
   updateSurgeryWorkflowSchema,
   ambulanceDispatchSchema,
+  createBloodUnitSchema,
+  updateBloodUnitSchema,
 } from '../validators/erpValidators.js';
 import {
   getCommandCenterOverview,
@@ -22,6 +24,8 @@ import {
   listNotifications,
   markNotificationRead,
   listBloodBankUnits,
+  createBloodBankUnit,
+  updateBloodBankUnit,
   listAmbulanceFleet,
   listOperationTheatres,
 } from '../controllers/operationsController.js';
@@ -45,6 +49,8 @@ router.get('/command-center/overview', authorizeRoles(USER_ROLES.SUPER_ADMIN, US
 router.get('/ai-intelligence/insights', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BRANCH_ADMIN, USER_ROLES.QUALITY_MANAGER), getAiAdvisoryInsights);
 
 router.get('/blood-bank/units', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.BLOOD_BANK_TECHNICIAN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), listBloodBankUnits);
+router.post('/blood-bank/units', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BLOOD_BANK_TECHNICIAN), validateBody(createBloodUnitSchema), createBloodBankUnit);
+router.patch('/blood-bank/units/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.BLOOD_BANK_TECHNICIAN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(updateBloodUnitSchema), updateBloodBankUnit);
 router.get('/ambulance/fleet', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), listAmbulanceFleet);
 router.post('/ambulance/dispatch', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), validateBody(ambulanceDispatchSchema), dispatchAmbulance);
 router.patch('/ambulance/dispatch/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.AMBULANCE_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.NURSE), completeAmbulanceDispatch);

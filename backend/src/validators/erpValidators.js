@@ -1046,3 +1046,49 @@ export const ambulanceDispatchSchema = z.object({
   pickupLocation: z.string().trim().min(3).max(300),
   priority: z.enum(['EMERGENCY', 'URGENT', 'TRANSFER']).default('EMERGENCY'),
 });
+
+export const createDirectPrescriptionSchema = z.object({
+  patientId: z.string().uuid(),
+  prescriberId: z.string().uuid().optional().nullable(),
+  opdVisitId: z.string().uuid().optional().nullable(),
+  admissionId: z.string().uuid().optional().nullable(),
+  notes: z.string().max(1000).optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        medicineId: z.string().uuid().optional().nullable(),
+        medicineName: z.string().trim().min(1),
+        dosage: z.string().trim().min(1),
+        frequency: z.string().trim().min(1),
+        durationDays: z.coerce.number().int().positive().default(5),
+        quantity: z.coerce.number().int().positive().default(10),
+        instructions: z.string().optional().nullable(),
+      })
+    )
+    .min(1, 'At least one medicine item is required.'),
+});
+
+export const createMedicalRecordEntrySchema = z.object({
+  patientId: z.string().uuid(),
+  entryType: z.enum(['RECORD', 'DIAGNOSIS', 'TREATMENT_PLAN', 'ALLERGY']).default('RECORD'),
+  title: z.string().trim().min(2).max(200).optional(),
+  summary: z.string().trim().min(2).max(2000).optional(),
+  recordType: z.string().trim().optional(),
+  icdCode: z.string().trim().max(30).optional().nullable(),
+  isPrimary: z.boolean().optional(),
+  goals: z.string().trim().max(1000).optional().nullable(),
+  allergen: z.string().trim().min(2).max(160).optional(),
+  reaction: z.string().trim().max(300).optional().nullable(),
+  severity: z.enum(['MILD', 'MODERATE', 'SEVERE', 'CRITICAL']).optional(),
+});
+
+export const createBloodUnitSchema = z.object({
+  bagNumber: z.string().trim().min(3).max(60),
+  bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']),
+  component: z.enum(['WHOLE_BLOOD', 'PRBC', 'FFP', 'PLATELETS', 'CRYO']),
+  expiresAt: z.string().trim().min(8),
+});
+
+export const updateBloodUnitSchema = z.object({
+  status: z.enum(['AVAILABLE', 'RESERVED', 'ISSUED', 'QUARANTINED', 'EXPIRED']),
+});

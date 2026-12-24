@@ -65,6 +65,7 @@ import {
 import { PharmacyWorkspaceHub } from './pharmacy/PharmacyProcurementReturnsReportsModule';
 import { DiagnosticsWorkspaceHub } from './diagnostics/DiagnosticsReportsWorkspaceHub';
 import { InventoryWorkspaceHub } from './inventory/InventoryReportsWorkspaceHub';
+import { DoctorClinicalModule } from './DoctorClinicalModule';
 import { UniversalSubmoduleLedger } from './UniversalSubmoduleLedger';
 import { USER_ROLES } from '../utilities/roles';
 
@@ -149,6 +150,13 @@ export function SubmoduleRouter({ portalIdOverride, submoduleSlugOverride } = {}
     if (submoduleSlug === 'online-payments') return <PatientBillingPortalModule />;
     if (submoduleSlug === 'patient-notifications') return <PatientNotificationsModule />;
   }
+
+  // Dedicated Doctor Clinical & EHR Submodules
+  if (submodule.slug === 'prescription-management') return <DoctorClinicalModule mode="prescriptions" />;
+  if (submodule.slug === 'diagnosis-management' || submodule.slug === 'treatment-plans') {
+    return <DoctorClinicalModule mode="diagnosis" />;
+  }
+  if (submodule.slug === 'medical-records') return <DoctorClinicalModule mode="medical-records" />;
 
   if (portal.id === 'pharmacy-inventory') {
     if (submodule.slug === 'pharmacy-dashboard') return <PharmacyWorkspaceHub initialTab="dashboard" />;

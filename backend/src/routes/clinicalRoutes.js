@@ -15,6 +15,8 @@ import {
   dischargeSchema,
   createEmergencySchema,
   updateEmergencyCaseSchema,
+  createDirectPrescriptionSchema,
+  createMedicalRecordEntrySchema,
 } from '../validators/erpValidators.js';
 import {
   listPatients,
@@ -34,6 +36,10 @@ import {
   dischargePatient,
   listEmergencyCases,
   createEmergencyCase,
+  listClinicalPrescriptions,
+  createClinicalPrescription,
+  listClinicalMedicalRecords,
+  createClinicalRecordEntry,
 } from '../controllers/clinicalController.js';
 import { updateEmergencyCase } from '../controllers/emergencyOtController.js';
 
@@ -72,5 +78,10 @@ router.post('/admissions/:id/discharge', authorizeRoles(USER_ROLES.SUPER_ADMIN, 
 router.get('/emergency', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.AMBULANCE_MANAGER), listEmergencyCases);
 router.post('/emergency', authorizeRoles(...CLINICAL_AND_INTAKE, USER_ROLES.AMBULANCE_MANAGER), validateBody(createEmergencySchema), createEmergencyCase);
 router.patch('/emergency/:id', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE), validateBody(updateEmergencyCaseSchema), updateEmergencyCase);
+
+router.get('/clinical/prescriptions', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE, USER_ROLES.PHARMACIST), listClinicalPrescriptions);
+router.post('/clinical/prescriptions', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR), validateBody(createDirectPrescriptionSchema), createClinicalPrescription);
+router.get('/clinical/medical-records', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.HOSPITAL_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.NURSE, USER_ROLES.MEDICAL_RECORDS_OFFICER), listClinicalMedicalRecords);
+router.post('/clinical/medical-records', authorizeRoles(USER_ROLES.SUPER_ADMIN, USER_ROLES.DOCTOR, USER_ROLES.MEDICAL_RECORDS_OFFICER), validateBody(createMedicalRecordEntrySchema), createClinicalRecordEntry);
 
 export default router;

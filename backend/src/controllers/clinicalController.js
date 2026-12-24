@@ -352,6 +352,59 @@ export const createOpdVisit = asyncHandler(async (req, res) => {
       });
     }
 
+    const doctorRecord = await tx.staffProfile.findUnique({
+      where: { id: req.body.doctorId },
+      include: { user: { select: { firstName: true, lastName: true } } },
+    });
+    const doctorLabel = doctorRecord?.user
+      ? `Dr. ${doctorRecord.user.firstName} ${doctorRecord.user.lastName}`
+      : `${req.user.firstName} ${req.user.lastName}`;
+
+    if (req.body.diagnosis?.trim()) {
+      await tx.diagnosis.create({
+        data: {
+          opdVisitId: created.id,
+          patientId: req.body.patientId,
+          description: req.body.diagnosis.trim(),
+          isPrimary: true,
+          diagnosedBy: doctorLabel,
+        },
+      });
+    }
+
+    if (req.body.treatmentPlan?.trim()) {
+      await tx.treatmentPlan.create({
+        data: {
+          patientId: req.body.patientId,
+          doctorId: req.body.doctorId,
+          opdVisitId: created.id,
+          title: req.body.diagnosis?.trim() ? `Plan: ${req.body.diagnosis.trim().slice(0, 80)}` : 'OPD Care Plan',
+          instructions: req.body.treatmentPlan.trim(),
+          status: 'ACTIVE',
+        },
+      });
+    }
+
+    if (req.body.diagnosis?.trim() || req.body.treatmentPlan?.trim() || req.body.symptoms?.trim()) {
+      await tx.medicalRecord.create({
+        data: {
+          patientId: req.body.patientId,
+          opdVisitId: created.id,
+          recordType: 'CONSULTATION',
+          title: req.body.diagnosis?.trim() || 'OPD Clinical Consultation',
+          summary: [
+            req.body.symptoms ? `Symptoms: ${req.body.symptoms}` : null,
+            req.body.diagnosis ? `Diagnosis: ${req.body.diagnosis}` : null,
+            req.body.treatmentPlan ? `Plan: ${req.body.treatmentPlan}` : null,
+          ]
+            .filter(Boolean)
+            .join(' | '),
+          recordedBy: doctorLabel,
+          isConfidential: false,
+        },
+      });
+    }
+
     let prescription = null;
     if (Array.isArray(req.body.prescriptionItems) && req.body.prescriptionItems.length > 0) {
       prescription = await tx.prescription.create({
@@ -711,4 +764,223 @@ export const createEmergencyCase = asyncHandler(async (req, res) => {
   });
 
   res.status(201).json({ success: true, message: 'Emergency triage recorded.', data: { emergencyCase } });
+});
+
+export const listClinicalPrescriptions = asyncHandler(async (req, res) => {
+  const { hospitalId } = resolveTenantScope(req);
+  const patientId = (req.query.patientId || '').trim();
+  const prescriptions = await prisma.prescription.findMany({
+    where: {
+      patient: { hospitalId },
+      ...(patientId ? { patientId } : {}),
+    },
+    include: {
+      patient: { select: { id: true, mrn: true, firstName: true, lastName: true } },
+      prescriber: { include: { user: { select: { firstName: true, lastName: true } } } },
+      items: true,
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 60,
+  });
+  res.status(200).json({ success: true, data: { prescriptions } });
+});
+
+export const createClinicalPrescription = asyncHandler(async (req, res) => {
+  const { hospitalId } = resolveTenantScope(req);
+  const patient = await prisma.patient.findUnique({ where: { id: req.body.patientId } });
+  if (!patient || patient.hospitalId !== hospitalId) {
+    throw new ApiError(404, 'Patient not found.');
+  }
+
+  let prescriberId = req.body.prescriberId || null;
+  if (!prescriberId) {
+    const ownProfile = await prisma.staffProfile.findUnique({ where: { userId: req.user.id } });
+    if (ownProfile) {
+      prescriberId = ownProfile.id;
+    } else {
+      const fallbackDoc = await prisma.staffProfile.findFirst({ where: { user: { hospitalId, role: 'DOCTOR', isActive: true } } });
+      prescriberId = fallbackDoc?.id || null;
+    }
+  }
+  if (!prescriberId) {
+    throw new ApiError(400, 'An active prescribing clinician profile is required.');
+  }
+
+  const prescription = await prisma.prescription.create({
+    data: {
+      rxNumber: `RX-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+      patientId: patient.id,
+      prescriberId,
+      opdVisitId: req.body.opdVisitId || null,
+      admissionId: req.body.admissionId || null,
+      notes: req.body.notes || null,
+      status: 'PENDING',
+      itemsJson: req.body.items,
+      items: {
+        create: req.body.items.map((it) => ({
+          medicineId: it.medicineId || null,
+          medicineName: it.medicineName,
+          dosage: it.dosage,
+          frequency: it.frequency,
+          durationDays: Number(it.durationDays || 5),
+          quantity: Number(it.quantity || 10),
+          instructions: it.instructions || null,
+        })),
+      },
+    },
+    include: {
+      patient: { select: { mrn: true, firstName: true, lastName: true } },
+      prescriber: { include: { user: { select: { firstName: true, lastName: true } } } },
+      items: true,
+    },
+  });
+
+  await prisma.notification.create({
+    data: {
+      role: 'PHARMACIST',
+      title: `New E-Prescription ${prescription.rxNumber}`,
+      message: `${patient.firstName} ${patient.lastName} (${patient.mrn}): ${prescription.items.length} medication item(s) ready for pharmacy processing.`,
+      severity: 'INFO',
+    },
+  });
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: 'PRESCRIPTION_ISSUED',
+    resource: 'Prescription',
+    resourceId: prescription.id,
+    req,
+  });
+
+  res.status(201).json({ success: true, message: 'Prescription issued and sent to Pharmacy.', data: { prescription } });
+});
+
+export const listClinicalMedicalRecords = asyncHandler(async (req, res) => {
+  const { hospitalId } = resolveTenantScope(req);
+  const patientId = (req.query.patientId || '').trim();
+  const patientFilter = patientId ? { patientId } : { patient: { hospitalId } };
+
+  const [medicalRecords, diagnoses, treatmentPlans, allergies, opdVisits, admissions] = await Promise.all([
+    prisma.medicalRecord.findMany({
+      where: patientFilter,
+      include: { patient: { select: { id: true, mrn: true, firstName: true, lastName: true } } },
+      orderBy: { recordedAt: 'desc' },
+      take: 40,
+    }),
+    prisma.diagnosis.findMany({
+      where: patientFilter,
+      include: { patient: { select: { id: true, mrn: true, firstName: true, lastName: true } } },
+      orderBy: { diagnosedAt: 'desc' },
+      take: 40,
+    }),
+    prisma.treatmentPlan.findMany({
+      where: patientFilter,
+      include: {
+        patient: { select: { id: true, mrn: true, firstName: true, lastName: true } },
+        doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+    }),
+    prisma.allergy.findMany({
+      where: patientFilter,
+      include: { patient: { select: { id: true, mrn: true, firstName: true, lastName: true } } },
+      orderBy: { notedAt: 'desc' },
+      take: 40,
+    }),
+    prisma.opdVisit.findMany({
+      where: patientFilter,
+      include: {
+        patient: { select: { id: true, mrn: true, firstName: true, lastName: true } },
+        doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
+      },
+      orderBy: { visitedAt: 'desc' },
+      take: 30,
+    }),
+    prisma.ipdAdmission.findMany({
+      where: patientFilter,
+      include: {
+        patient: { select: { id: true, mrn: true, firstName: true, lastName: true } },
+        bed: { include: { ward: { select: { name: true } } } },
+      },
+      orderBy: { admittedAt: 'desc' },
+      take: 20,
+    }),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    data: { medicalRecords, diagnoses, treatmentPlans, allergies, opdVisits, admissions },
+  });
+});
+
+export const createClinicalRecordEntry = asyncHandler(async (req, res) => {
+  const { hospitalId } = resolveTenantScope(req);
+  const patient = await prisma.patient.findUnique({ where: { id: req.body.patientId } });
+  if (!patient || patient.hospitalId !== hospitalId) {
+    throw new ApiError(404, 'Patient not found.');
+  }
+  const actorName = `${req.user.role === 'DOCTOR' ? 'Dr. ' : ''}${req.user.firstName} ${req.user.lastName}`;
+  const entryType = req.body.entryType || 'RECORD';
+
+  let created = null;
+  if (entryType === 'DIAGNOSIS') {
+    if (!req.body.summary && !req.body.title) throw new ApiError(400, 'Diagnosis description is required.');
+    created = await prisma.diagnosis.create({
+      data: {
+        patientId: patient.id,
+        icdCode: req.body.icdCode || null,
+        description: (req.body.summary || req.body.title).trim(),
+        isPrimary: req.body.isPrimary ?? true,
+        diagnosedBy: actorName,
+      },
+    });
+  } else if (entryType === 'TREATMENT_PLAN') {
+    const docProfile =
+      (await prisma.staffProfile.findUnique({ where: { userId: req.user.id } })) ||
+      (await prisma.staffProfile.findFirst({ where: { user: { hospitalId, role: 'DOCTOR', isActive: true } } }));
+    if (!docProfile) throw new ApiError(400, 'Active doctor profile required for treatment plan.');
+    created = await prisma.treatmentPlan.create({
+      data: {
+        patientId: patient.id,
+        doctorId: docProfile.id,
+        title: (req.body.title || 'Clinical Care Plan').trim(),
+        goals: req.body.goals || null,
+        instructions: (req.body.summary || req.body.title || 'Follow clinical protocol').trim(),
+        status: 'ACTIVE',
+      },
+    });
+  } else if (entryType === 'ALLERGY') {
+    if (!req.body.allergen) throw new ApiError(400, 'Allergen name is required.');
+    created = await prisma.allergy.create({
+      data: {
+        patientId: patient.id,
+        allergen: req.body.allergen.trim(),
+        reaction: req.body.reaction || null,
+        severity: req.body.severity || 'MODERATE',
+      },
+    });
+  } else {
+    if (!req.body.title || !req.body.summary) throw new ApiError(400, 'Record title and summary are required.');
+    created = await prisma.medicalRecord.create({
+      data: {
+        patientId: patient.id,
+        recordType: req.body.recordType || 'CONSULTATION',
+        title: req.body.title.trim(),
+        summary: req.body.summary.trim(),
+        recordedBy: actorName,
+        isConfidential: false,
+      },
+    });
+  }
+
+  await recordAuditLog({
+    userId: req.user.id,
+    action: `CLINICAL_${entryType}_CREATED`,
+    resource: 'MedicalRecord',
+    resourceId: created.id,
+    req,
+  });
+
+  res.status(201).json({ success: true, message: `${entryType} recorded in patient chart.`, data: { entry: created } });
 });

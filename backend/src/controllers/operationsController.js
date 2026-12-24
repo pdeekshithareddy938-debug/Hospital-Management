@@ -285,6 +285,10 @@ export const getPortalSummary = asyncHandler(async (req, res) => {
     claimsPending,
     ambulancesAvail,
     otCount,
+    dialysisSessions,
+    equipmentAlerts,
+    refundsAgg,
+    facilityAlerts,
     recentAudit,
   ] = await Promise.all([
     prisma.user.count({ where: { hospitalId, isActive: true, role: { notIn: ['PATIENT', 'AUTHORIZED_PATIENT_ATTENDANT'] } } }),
@@ -312,6 +316,10 @@ export const getPortalSummary = asyncHandler(async (req, res) => {
     prisma.insuranceClaim.count({ where: { patient: { hospitalId }, status: { in: ['PRE_AUTH_REQUESTED', 'SUBMITTED', 'UNDER_REVIEW'] } } }),
     prisma.ambulanceUnit.count({ where: { branch: { hospitalId }, ...branchFilter, status: 'AVAILABLE' } }),
     prisma.operationTheatre.count({ where: { branch: { hospitalId }, ...branchFilter } }),
+    prisma.departmentRecord.count({ where: { branch: { hospitalId }, ...branchFilter, moduleSlug: 'dialysis-management', status: 'ACTIVE' } }),
+    prisma.assetEquipment.count({ where: { branch: { hospitalId }, ...branchFilter, OR: [{ condition: 'NEEDS_REPAIR' }, { status: { in: ['MAINTENANCE', 'OUT_OF_SERVICE'] } }] } }),
+    prisma.refund.aggregate({ _sum: { amount: true }, where: { invoice: { branch: { hospitalId }, ...branchFilter } } }),
+    prisma.departmentRecord.count({ where: { branch: { hospitalId }, ...branchFilter, moduleSlug: { in: ['maintenance-requests', 'fire-safety-management'] }, status: 'ACTIVE' } }),
     prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 8 }),
   ]);
 
@@ -362,6 +370,10 @@ export const getPortalSummary = asyncHandler(async (req, res) => {
         claimsPending,
         ambulancesAvail,
         otCount,
+        dialysisSessions,
+        equipmentAlerts,
+        refundsTotal: Number(refundsAgg._sum.amount || 0),
+        facilityAlerts,
       },
       recentActivity: recentAudit,
     },
@@ -393,6 +405,67 @@ export const listBloodBankUnits = asyncHandler(async (req, res) => {
     orderBy: { expiresAt: 'asc' },
   });
   res.status(200).json({ success: true, data: { units } });
+});
+
+export const createBloodBankUnit = asyncHandler(async (req, res) => {
+  const { hospitalId, branchId } = resolveTenantScope(req);
+  const targetBranch =
+    branchId || (await prisma.branch.findFirst({ where: { hospitalId, isMainBranch: true } }))?.id;
+
+  const existing = await prisma.bloodUnit.findUnique({ where: { bagNumber: req.body.bagNumber.trim().toUpperCase() } });
+  if (existing) {
+    return res.status(409).json({ success: false, message: `Blood bag ${req.body.bagNumber} already exists.` });
+  }
+
+  const unit = await prisma.bloodUnit.create({
+    data: {
+      branchId: targetBranch,
+      bagNumber: req.body.bagNumber.trim().toUpperCase(),
+      bloodGroup: req.body.bloodGroup,
+      component: req.body.component,
+      expiresAt: new Date(req.body.expiresAt),
+      status: 'AVAILABLE',
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: req.user.id,
+      action: 'BLOOD_UNIT_ADDED',
+      resource: 'BloodUnit',
+      resourceId: unit.id,
+      metadata: { bagNumber: unit.bagNumber, bloodGroup: unit.bloodGroup, component: unit.component },
+    },
+  });
+
+  res.status(201).json({ success: true, message: 'Blood unit registered in bank.', data: { unit } });
+});
+
+export const updateBloodBankUnit = asyncHandler(async (req, res) => {
+  const existing = await prisma.bloodUnit.findUnique({
+    where: { id: req.params.id },
+    include: { branch: { select: { hospitalId: true } } },
+  });
+  if (!existing || existing.branch.hospitalId !== req.user.hospitalId) {
+    return res.status(404).json({ success: false, message: 'Blood unit not found.' });
+  }
+
+  const unit = await prisma.bloodUnit.update({
+    where: { id: existing.id },
+    data: { status: req.body.status },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: req.user.id,
+      action: `BLOOD_UNIT_${unit.status}`,
+      resource: 'BloodUnit',
+      resourceId: unit.id,
+      metadata: { bagNumber: unit.bagNumber, status: unit.status },
+    },
+  });
+
+  res.status(200).json({ success: true, message: `Blood unit status updated to ${unit.status}.`, data: { unit } });
 });
 
 export const listAmbulanceFleet = asyncHandler(async (req, res) => {
