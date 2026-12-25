@@ -219,13 +219,10 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
         ...(regForm.emergencyPhone.trim() ? { emergencyPhone: regForm.emergencyPhone.trim() } : {}),
         password: regForm.password,
       });
+      const registeredEmail = regForm.email.trim();
+      const registeredPassword = regForm.password;
       const assignedMrn = res?.data?.mrn ? ` (${res.data.mrn})` : '';
-      addToast({
-        title: 'Patient Account Created',
-        message: `Registered under PATIENT role${assignedMrn}. Ready to sign in.`,
-        tone: 'success',
-      });
-      setValue('identifier', regForm.email.trim());
+      setValue('identifier', registeredEmail);
       setRegisterOpen(false);
       setRegForm({
         firstName: '',
@@ -242,6 +239,26 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
         password: '',
         confirmPassword: '',
       });
+      try {
+        await login({
+          identifier: registeredEmail,
+          password: registeredPassword,
+          rememberMe: true,
+          portalKey: portal.key,
+        });
+        addToast({
+          title: 'Welcome to MICRO360 Patient Portal',
+          message: `Account created${assignedMrn} and signed in automatically.`,
+          tone: 'success',
+        });
+        navigate(portal.dashboardPath, { replace: true });
+      } catch {
+        addToast({
+          title: 'Patient Account Created',
+          message: `Registered under PATIENT role${assignedMrn}. Please sign in with your new credentials.`,
+          tone: 'success',
+        });
+      }
     } catch (err) {
       setRegError(err.message || 'Registration failed.');
     } finally {
@@ -420,6 +437,25 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
               Sign In to {portal.shortName} Portal
             </Button>
           </form>
+
+          {portal.key === 'PATIENT' && (
+            <div className="mt-4 rounded-xl border border-tealclinical/30 bg-[#F0FDFA] p-3 text-center dark:border-emerald-900/50 dark:bg-emerald-950/20">
+              <p className="text-xs text-[#172B3A] dark:text-slate-200">
+                New to MICRO360 Hospital? Create your own online account — no Reception visit required.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRegError('');
+                  setRegisterOpen(true);
+                }}
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#0D9488]"
+              >
+                <UserPlus className="h-4 w-4" />
+                New Patient? Register Here
+              </button>
+            </div>
+          )}
 
           <div className="mt-4 rounded-xl border border-[#E8EAED] bg-[#F7F8FA] p-3 dark:border-slate-700 dark:bg-[#0B1320]">
             <div className="mb-2 flex items-center justify-between">
