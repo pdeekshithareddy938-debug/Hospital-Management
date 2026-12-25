@@ -1,0 +1,22 @@
+{
+  "name": "micro360-smart-hospital",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "MICRO360 – 360° Smart Hospital Management System (3D Three.js + React TS + Express + PostgreSQL + Prisma + Socket.IO)",
+  "scripts": {
+    "db:generate": "npx prisma generate --schema=database/prisma/schema.prisma",
+    "db:push": "npx prisma db push --schema=database/prisma/schema.prisma",
+    "db:seed": "node database/prisma/seed.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3"
+  }
+}

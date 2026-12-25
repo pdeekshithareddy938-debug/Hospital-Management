@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .glass-card {
+    @apply rounded-2xl border border-white/60 bg-white/80 backdrop-blur-xl shadow-glass;
+  }
+}
