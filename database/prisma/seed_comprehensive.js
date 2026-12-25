@@ -444,25 +444,86 @@ async function main() {
     });
   }
 
-  // 8. Ensure Nursing DepartmentRecord modules are never empty
-  const nursingSlugs = [
-    { slug: 'nurse-tasks', ref: 'DEMO-NTASK-01', title: '[DEMO] Q4H Vital Signs Round - General Ward A', cat: 'ROUND', status: 'PENDING' },
-    { slug: 'nurse-care-plans', ref: 'DEMO-NCARE-01', title: '[DEMO] Post-Op Hydration & Ambulation Plan', cat: 'CARE_PLAN', status: 'ACTIVE' },
-    { slug: 'nurse-handovers', ref: 'DEMO-NHAND-01', title: '[DEMO] Day -> Evening SBAR Ward Handover', cat: 'SBAR', status: 'ACTIVE' },
+  // 8. Ensure ALL UniversalSubmoduleLedger & Nursing DepartmentRecord modules are populated cleanly
+  const ledgerSeedSlugs = [
+    ['doctor-management', 'Physician Credential', '[DEMO] MCI License & Cardiology Credentialing Verified'],
+    ['staff-management', 'Staff Allocation', '[DEMO] Q4 Clinical & Support Staff Credential Roster'],
+    ['duty-roster', 'Roster Cycle', '[DEMO] Weekly Hospital Duty Roster — All 3 Shifts Active'],
+    ['shift-management', 'Shift Pattern', '[DEMO] Standardized 08:00 / 14:00 / 22:00 Handover Shifts'],
+    ['attendance-management', 'Attendance Log', '[DEMO] Biometric & Shift Check-In Sync Verified'],
+    ['leave-management', 'Leave Request', '[DEMO] Approved Substitute Coverage Queue'],
+    ['holiday-management', 'Public Holiday', '[DEMO] Republic Day & Independence Day Restricted OPD Calendar'],
+    ['hospital-configuration', 'Config Setting', '[DEMO] MRN Prefix M360-PAT & Token Sequence Policy'],
+    ['working-hours', 'Schedule Rule', '[DEMO] OPD 08:00–20:00 Mon–Sat; Emergency 24/7'],
+    ['notification-management', 'Alert Rule', '[DEMO] Critical Lab, Vital Alert & Socket.IO Broadcast Active'],
+    ['hospital-policies', 'SOP / Policy', '[DEMO] NABH Patient Safety & FEFO Stock Protocol'],
+    ['system-settings', 'System Parameter', '[DEMO] JWT Access 15m + Refresh Rotation + Rate Limit Enabled'],
+    ['icu-management', 'ICU Observation', '[DEMO] ICU-01 Bedside Telemetry & Ventilator Readiness Check'],
+    ['nursing-management', 'Nursing Shift', '[DEMO] ICU & General Ward Nursing Care Assignment Active'],
+    ['vital-signs', 'Vitals Entry', '[DEMO] Scheduled 4-Hour Ward Vitals Rounds'],
+    ['clinical-notes', 'Progress Note', '[DEMO] Structured Morning Ward Round Progress Entry'],
+    ['patient-consent', 'Consent Record', '[DEMO] Signed General Treatment & Anesthesia Consent'],
+    ['patient-feedback', 'Feedback Ticket', '[DEMO] Post-OPD Experience Survey Follow-Up'],
+    ['dialysis-management', 'Dialysis Session', '[DEMO] Hemodialysis Chair 1 — Morning 4h Session'],
+    ['physiotherapy', 'Therapy Session', '[DEMO] Post-TKR Knee Mobilization Session'],
+    ['rehabilitation', 'Rehab Plan', '[DEMO] Cardiac Phase-II Supervised Rehab Protocol'],
+    ['oncology', 'Oncology Protocol', '[DEMO] Daycare Supportive Infusion Review Cycle'],
+    ['cardiology', 'Cardiac Procedure', '[DEMO] 12-Lead ECG & 2D Echocardiography Clinic Queue'],
+    ['dental-management', 'Dental Procedure', '[DEMO] Preventive Restorative Dental OPD Slot'],
+    ['endoscopy', 'Endoscopy Case', '[DEMO] Diagnostic Upper GI Suite Sterilization Ready'],
+    ['vaccination', 'Immunization Dose', '[DEMO] Adult Influenza & Pediatric Catch-up Drive'],
+    ['clinical-research', 'Trial Protocol', '[DEMO] Ethics Committee Observational Cardiac Cohort'],
+    ['medical-coding', 'ICD-10 / CPT Code', '[DEMO] Coded I10 / E11.9 Claim Audit Batch'],
+    ['cash-management', 'Cashier Shift', '[DEMO] Front Counter Morning & Evening Shift Reconciliation'],
+    ['patient-policies', 'Policy Verification', '[DEMO] Star Health & ICICI TPA Cashless Eligibility Check'],
+    ['ot-equipment', 'OT Asset Check', '[DEMO] Draeger Anaesthesia Workstation Pre-Op Calibration'],
+    ['housekeeping', 'Housekeeping Task', '[DEMO] Ward GA-02 Post-Discharge Sanitization Complete'],
+    ['cleaning-schedules', 'Sanitization Slot', '[DEMO] OT-01 Deep Fumigation & Swab Culture Slot'],
+    ['laundry-management', 'Linen Batch', '[DEMO] Autoclaved ICU & Surgical Linen Issue Batch'],
+    ['central-kitchen', 'Meal Batch', '[DEMO] Hygienic Morning Therapeutic Tray Dispatch'],
+    ['patient-diet-management', 'Therapeutic Diet', '[DEMO] Low-Sodium Cardiac & Diabetic Ward Diet Order'],
+    ['cssd-management', 'Sterile Pack', '[DEMO] Autoclave Load #412 Biological Indicator Passed'],
+    ['infection-control', 'IPC Surveillance', '[DEMO] Hand Hygiene Compliance Audit (ICU 96%)'],
+    ['medical-waste-management', 'BMW Manifest', '[DEMO] Yellow & Red Color-Coded Biomedical Manifest Logged'],
+    ['mortuary-management', 'Mortuary Registry', '[DEMO] Chamber Temperature Verification Log (+4°C Nominal)'],
+    ['facility-management', 'Facility Inspection', '[DEMO] Medical Oxygen Manifold & HVAC Pressure Nominal'],
+    ['maintenance-requests', 'Work Order', '[DEMO] General Ward A Nurse Call Bell Preventive Check'],
+    ['fire-safety-management', 'Safety Drill / Check', '[DEMO] Ground & 3rd Floor Fire Extinguisher Monthly Audit'],
+    ['security-management', 'Security Log', '[DEMO] Restricted ICU Visitor Pass Issuance Log'],
+    ['parking-management', 'Parking Zone', '[DEMO] Ambulance Bay Emergency Lane Clear Verification'],
+    ['biomedical-maintenance', 'Biomedical Job', '[DEMO] Multipara Monitor SpO2 Probe Calibration'],
+    ['utility-management', 'Utility Meter', '[DEMO] DG Backup Set Auto-Transfer Test Nominal'],
+    ['doctor-availability', 'Clinic Slot', '[DEMO] Cardiology & Neurology Morning OPD Timings Active'],
+    ['telemedicine', 'Teleconsult Session', '[DEMO] Video Follow-Up Review Slot — Cardiology'],
+    ['patient-notifications', 'Patient Alert', '[DEMO] Lab Report Release & Appointment Reminder Active'],
+    ['pds-patient-feedback', 'Feedback Entry', '[DEMO] Verified Outpatient Service Rating Entry'],
+    ['patient-complaints', 'Grievance Ticket', '[DEMO] Parking Wait Time Service Recovery Closed'],
+    ['authorized-family-access', 'Family Authorization', '[DEMO] Attendant Read & Billing Consent Verified'],
+    ['doctor-performance', 'Physician KPI', '[DEMO] Monthly OPD Turnaround & Satisfaction Benchmark'],
+    ['staff-performance', 'Staff KPI', '[DEMO] Shift Punctuality & Ward Compliance Review'],
+    ['inventory-analytics', 'Stock Trend', '[DEMO] FEFO Consumption & Surgical Reorder Benchmark'],
+    ['accreditation-management', 'NABH Standard', '[DEMO] NABH 5th Edition Chapter 3 Patient Safety Audit'],
+    ['quality-management', 'Quality Metric', '[DEMO] Average Lab TAT & Discharge Turnaround KPI'],
+    ['clinical-audit', 'Clinical Review', '[DEMO] Monthly Prescription & Antibiotic Stewardship Audit'],
+    ['nurse-tasks', 'Nursing Task', '[DEMO] Q4H Vital Signs Round - General Ward A'],
+    ['nurse-care-plans', 'Care Plan', '[DEMO] Post-Op Hydration & Ambulation Plan'],
+    ['nurse-handovers', 'SBAR Handover', '[DEMO] Day -> Evening SBAR Ward Handover'],
   ];
-  for (const n of nursingSlugs) {
-    const exists = await prisma.departmentRecord.findFirst({ where: { referenceNo: n.ref } });
+
+  for (const [slug, cat, title] of ledgerSeedSlugs) {
+    const refNo = `SEED-${slug.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)}`;
+    const exists = await prisma.departmentRecord.findFirst({ where: { moduleSlug: slug } });
     if (!exists) {
       await prisma.departmentRecord.create({
         data: {
           branchId: mainBranch.id,
-          moduleSlug: n.slug,
-          referenceNo: n.ref,
-          title: n.title,
-          category: n.cat,
-          status: n.status,
+          moduleSlug: slug,
+          referenceNo: refNo,
+          title,
+          category: cat,
+          status: 'ACTIVE',
           priority: 'ROUTINE',
-          createdBy: 'Priya Menon (Nurse) [DEMO]',
+          createdBy: 'System Seed [DEMO]',
         },
       });
     }

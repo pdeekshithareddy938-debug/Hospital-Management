@@ -4,6 +4,7 @@ import { AlertTriangle, Bell, RefreshCw, Search } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { erpService } from '../services/erpService';
 import { useAuth } from '../hooks/useAuth';
+import { useSocket } from '../context/SocketContext';
 import { Badge, Button, Card } from '../components/ui';
 import { ROLE_PORTALS } from '../utilities/rolePortals';
 import { formatCurrency, formatDateTime } from '../utilities/formatters';
@@ -102,33 +103,43 @@ const DEMO_ROLE_DATA = {
 
 export function RoleDashboardView({ portalKey }) {
   const { sessionMode } = useAuth();
+  const { events } = useSocket();
   const portal = ROLE_PORTALS[portalKey] || ROLE_PORTALS.SUPER_ADMIN;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tableFilter, setTableFilter] = useState('');
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (silent = false) => {
     if (sessionMode !== 'api') {
       setData(DEMO_ROLE_DATA[portalKey] || DEMO_ROLE_DATA.SUPER_ADMIN);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await erpService.getRoleDashboard(portalKey);
       setData(res);
     } catch (err) {
-      setError(err.message || 'Unable to load portal metrics.');
+      if (!silent) setError(err.message || 'Unable to load portal metrics.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [portalKey, sessionMode]);
 
   useEffect(() => {
-    loadDashboard();
+    loadDashboard(false);
   }, [loadDashboard]);
+
+  // Automatic real-time dashboard refresh when Socket.IO receives hospital events
+  useEffect(() => {
+    if (sessionMode !== 'api' || events.length === 0) return undefined;
+    const t = setTimeout(() => {
+      loadDashboard(true);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [events.length, events[0]?.id, loadDashboard, sessionMode]);
 
   const m = data?.metrics || {};
   const q = tableFilter.trim().toLowerCase();

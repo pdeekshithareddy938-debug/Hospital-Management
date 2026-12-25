@@ -28,8 +28,13 @@ export function SocketProvider({ children }) {
     socket.on('appointment:created', (p) => pushEvent('New Appointment', p));
     socket.on('admission:created', (p) => pushEvent('IPD Admission', p));
     socket.on('emergency:alert', (p) => pushEvent('Emergency Alert', p));
+    socket.on('emergency:updated', (p) => pushEvent('Emergency Updated', p));
     socket.on('lab:critical_result', (p) => pushEvent('Critical Lab Result', p));
     socket.on('billing:payment_recorded', (p) => pushEvent('Payment Recorded', p));
+    socket.on('queue:updated', (p) => pushEvent('Queue Updated', p));
+    socket.on('pharmacy:dispensed', (p) => pushEvent('Medicine Dispensed', p));
+    socket.on('vitals:abnormal', (p) => pushEvent('Abnormal Vitals Alert', p));
+    socket.on('inventory:alert', (p) => pushEvent('Low Inventory Alert', p));
 
     return () => {
       socket.disconnect();
