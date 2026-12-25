@@ -21,6 +21,9 @@ export const rescheduleAppointment = asyncHandler(async (req, res) => {
   if (Number.isNaN(newScheduledAt.getTime())) {
     throw new ApiError(400, 'Invalid scheduled date/time.');
   }
+  if (newScheduledAt.getTime() <= Date.now()) {
+    throw new ApiError(400, 'Cannot reschedule an appointment to a past date or time.');
+  }
   const targetDoctorId = req.body.doctorId || existing.doctorId;
 
   const slotStart = new Date(newScheduledAt.getTime() - 14 * 60 * 1000);
@@ -49,6 +52,15 @@ export const rescheduleAppointment = asyncHandler(async (req, res) => {
     include: {
       patient: { select: { mrn: true, firstName: true, lastName: true } },
       department: { select: { name: true } },
+    },
+  });
+
+  await prisma.notification.create({
+    data: {
+      role: 'DOCTOR',
+      title: `Appointment Rescheduled (${appointment.appointmentNo})`,
+      message: `${appointment.patient.firstName} ${appointment.patient.lastName} (${appointment.patient.mrn}) moved to ${newScheduledAt.toISOString().slice(0, 16).replace('T', ' ')}.`,
+      severity: 'INFO',
     },
   });
 
@@ -476,6 +488,15 @@ export const getReceptionReport = asyncHandler(async (req, res) => {
   } else if (reportType === 'check-ins') {
     const list = await prisma.appointment.findMany({ where: { branch: { hospitalId }, status: { in: ['CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED'] }, ...dateRange('scheduledAt') }, include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, department: { select: { name: true } } }, orderBy: { updatedAt: 'desc' } });
     rows = list.map((a) => ({ Token: a.tokenNumber, AptNo: a.appointmentNo, Patient: `${a.patient.firstName} ${a.patient.lastName}`, Status: a.status, CheckedInAt: a.updatedAt.toISOString() }));
+  } else if (reportType === 'completed') {
+    const list = await prisma.appointment.findMany({ where: { branch: { hospitalId }, status: 'COMPLETED', ...dateRange('scheduledAt') }, include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, department: { select: { name: true } } }, orderBy: { updatedAt: 'desc' } });
+    rows = list.map((a) => ({ AptNo: a.appointmentNo, Token: a.tokenNumber, Patient: `${a.patient.firstName} ${a.patient.lastName}`, Department: a.department.name, CompletedAt: a.updatedAt.toISOString() }));
+  } else if (reportType === 'cancelled') {
+    const list = await prisma.appointment.findMany({ where: { branch: { hospitalId }, status: 'CANCELLED', ...dateRange('scheduledAt') }, include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, department: { select: { name: true } } }, orderBy: { updatedAt: 'desc' } });
+    rows = list.map((a) => ({ AptNo: a.appointmentNo, Token: a.tokenNumber, Patient: `${a.patient.firstName} ${a.patient.lastName}`, Department: a.department.name, Status: a.status, UpdatedAt: a.updatedAt.toISOString() }));
+  } else if (reportType === 'discharges') {
+    const list = await prisma.ipdAdmission.findMany({ where: { branch: { hospitalId }, status: { in: ['DISCHARGE_PLANNED', 'DISCHARGED'] }, ...dateRange('updatedAt') }, include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, bed: { select: { bedNumber: true } } }, orderBy: { updatedAt: 'desc' } });
+    rows = list.map((adm) => ({ AdmissionNo: adm.admissionNo, Patient: `${adm.patient.firstName} ${adm.patient.lastName}`, Bed: adm.bed?.bedNumber || '-', Status: adm.status, UpdatedAt: adm.updatedAt.toISOString() }));
   } else if (reportType === 'admissions') {
     const list = await prisma.ipdAdmission.findMany({ where: { branch: { hospitalId }, ...dateRange('admittedAt') }, include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, bed: { select: { bedNumber: true } } }, orderBy: { admittedAt: 'desc' } });
     rows = list.map((adm) => ({ AdmissionNo: adm.admissionNo, Patient: `${adm.patient.firstName} ${adm.patient.lastName}`, Bed: adm.bed?.bedNumber || '-', Status: adm.status, AdmittedAt: adm.admittedAt.toISOString() }));
