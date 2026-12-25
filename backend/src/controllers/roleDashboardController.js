@@ -771,6 +771,8 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
   ]);
 
   const upcoming = appointments.filter((a) => ['SCHEDULED', 'CONFIRMED', 'CHECKED_IN', 'IN_CONSULTATION'].includes(a.status));
+  const completedCount = appointments.filter((a) => a.status === 'COMPLETED').length;
+  const cancelledCount = appointments.filter((a) => a.status === 'CANCELLED').length;
   const pendingBillsList = invoices.filter((i) => ['PENDING', 'PARTIALLY_PAID'].includes(i.status));
   const pendingBalance = pendingBillsList.reduce((s, i) => s + Math.max(0, Number(i.totalAmount) - Number(i.paidAmount)), 0);
   const currentToken = upcoming[0] ? `#${upcoming[0].tokenNumber} (${upcoming[0].status})` : 'No Active Token';
@@ -782,6 +784,8 @@ export const getRoleDashboard = asyncHandler(async (req, res) => {
       patient: { id: patient.id, mrn: patient.mrn, firstName: patient.firstName, lastName: patient.lastName, bloodGroup: patient.bloodGroup, phone: patient.phone },
       metrics: {
         upcomingAppointments: upcoming.length,
+        completedAppointments: completedCount,
+        cancelledAppointments: cancelledCount,
         appointmentHistory: appointments.length,
         currentTokenStatus: currentToken,
         prescriptions: prescriptions.length,

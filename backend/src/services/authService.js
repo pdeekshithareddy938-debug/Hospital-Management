@@ -332,8 +332,12 @@ export async function registerPatientSelf(payload, req) {
       lastName: payload.lastName,
       dateOfBirth: payload.dateOfBirth,
       gender: payload.gender,
+      bloodGroup: payload.bloodGroup || null,
       phone: payload.phone,
       email: normalized,
+      address: payload.address || null,
+      emergencyContact: payload.emergencyContact || null,
+      emergencyPhone: payload.emergencyPhone || null,
     });
 
     return { user, patient };

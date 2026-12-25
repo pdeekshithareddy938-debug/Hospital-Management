@@ -60,7 +60,14 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
     email: '',
     username: '',
     phone: '',
+    dateOfBirth: '',
+    gender: 'MALE',
+    bloodGroup: '',
+    address: '',
+    emergencyContact: '',
+    emergencyPhone: '',
     password: '',
+    confirmPassword: '',
   });
   const [regError, setRegError] = useState('');
   const [regBusy, setRegBusy] = useState(false);
@@ -193,6 +200,9 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
     if (regForm.password.length < 8) {
       return setRegError('Password must be at least 8 characters.');
     }
+    if (regForm.password !== regForm.confirmPassword) {
+      return setRegError('Password and confirm password do not match.');
+    }
     setRegBusy(true);
     try {
       const res = await registerPatient({
@@ -201,17 +211,37 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
         email: regForm.email.trim(),
         ...(regForm.username.trim() ? { username: regForm.username.trim() } : {}),
         phone: regForm.phone.trim(),
+        ...(regForm.dateOfBirth ? { dateOfBirth: regForm.dateOfBirth } : {}),
+        gender: regForm.gender,
+        ...(regForm.bloodGroup.trim() ? { bloodGroup: regForm.bloodGroup.trim() } : {}),
+        ...(regForm.address.trim() ? { address: regForm.address.trim() } : {}),
+        ...(regForm.emergencyContact.trim() ? { emergencyContact: regForm.emergencyContact.trim() } : {}),
+        ...(regForm.emergencyPhone.trim() ? { emergencyPhone: regForm.emergencyPhone.trim() } : {}),
         password: regForm.password,
       });
       const assignedMrn = res?.data?.mrn ? ` (${res.data.mrn})` : '';
       addToast({
         title: 'Patient Account Created',
-        message: `Registered under PATIENT role${assignedMrn}. Signing in or ready for sign in.`,
+        message: `Registered under PATIENT role${assignedMrn}. Ready to sign in.`,
         tone: 'success',
       });
       setValue('identifier', regForm.email.trim());
       setRegisterOpen(false);
-      setRegForm({ firstName: '', lastName: '', email: '', username: '', phone: '', password: '' });
+      setRegForm({
+        firstName: '',
+        lastName: '',
+        email: '',
+        username: '',
+        phone: '',
+        dateOfBirth: '',
+        gender: 'MALE',
+        bloodGroup: '',
+        address: '',
+        emergencyContact: '',
+        emergencyPhone: '',
+        password: '',
+        confirmPassword: '',
+      });
     } catch (err) {
       setRegError(err.message || 'Registration failed.');
     } finally {
@@ -529,10 +559,31 @@ export function PortalLoginView({ portal, icon: PortalIcon, placeholderIdentifie
             </div>
             <Input type="email" label="Email Address" value={regForm.email} onChange={(e) => setRegForm((p) => ({ ...p, email: e.target.value }))} />
             <div className="grid grid-cols-2 gap-3">
-              <Input label="Username (Optional)" value={regForm.username} onChange={(e) => setRegForm((p) => ({ ...p, username: e.target.value }))} />
-              <Input label="Mobile Phone" value={regForm.phone} onChange={(e) => setRegForm((p) => ({ ...p, phone: e.target.value }))} />
+              <Input label="Date of Birth" type="date" value={regForm.dateOfBirth} onChange={(e) => setRegForm((p) => ({ ...p, dateOfBirth: e.target.value }))} />
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#172B3A] dark:text-slate-300">Gender</label>
+                <select className="h-10 w-full rounded-lg border border-[#E8EAED] bg-white px-3 text-xs dark:border-slate-700 dark:bg-[#0B1320]" value={regForm.gender} onChange={(e) => setRegForm((p) => ({ ...p, gender: e.target.value }))}>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                  <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
+                </select>
+              </div>
             </div>
-            <Input type="password" label="Password (min 8 chars)" value={regForm.password} onChange={(e) => setRegForm((p) => ({ ...p, password: e.target.value }))} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Mobile Phone" value={regForm.phone} onChange={(e) => setRegForm((p) => ({ ...p, phone: e.target.value }))} />
+              <Input label="Blood Group (Optional)" placeholder="O+" value={regForm.bloodGroup} onChange={(e) => setRegForm((p) => ({ ...p, bloodGroup: e.target.value }))} />
+            </div>
+            <Input label="Address (Optional)" placeholder="Synthetic residential address" value={regForm.address} onChange={(e) => setRegForm((p) => ({ ...p, address: e.target.value }))} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Emergency Contact Name" value={regForm.emergencyContact} onChange={(e) => setRegForm((p) => ({ ...p, emergencyContact: e.target.value }))} />
+              <Input label="Emergency Contact Phone" value={regForm.emergencyPhone} onChange={(e) => setRegForm((p) => ({ ...p, emergencyPhone: e.target.value }))} />
+            </div>
+            <Input label="Username (Optional)" value={regForm.username} onChange={(e) => setRegForm((p) => ({ ...p, username: e.target.value }))} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input type="password" label="Password (min 8 chars)" value={regForm.password} onChange={(e) => setRegForm((p) => ({ ...p, password: e.target.value }))} />
+              <Input type="password" label="Confirm Password" value={regForm.confirmPassword} onChange={(e) => setRegForm((p) => ({ ...p, confirmPassword: e.target.value }))} />
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" size="sm" onClick={() => setRegisterOpen(false)}>Cancel</Button>
               <Button type="submit" size="sm" loading={regBusy} icon={UserPlus}>Create Patient Account</Button>

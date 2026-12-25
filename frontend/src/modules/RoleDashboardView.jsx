@@ -845,10 +845,12 @@ export function RoleDashboardView({ portalKey }) {
                   {data.appointments.map((a) => (
                     <div key={a.id} className="flex items-center justify-between rounded-lg border border-[#E8EAED] px-3 py-2 dark:border-slate-800">
                       <div>
-                        <p className="font-semibold">Token #{a.tokenNumber} • Dr. {a.doctor?.user?.firstName} {a.doctor?.user?.lastName}</p>
+                        <p className="font-semibold">
+                          <span className="font-mono text-[#2563EB]">{a.appointmentNo}</span> • Token #{a.tokenNumber} • Dr. {a.doctor?.user?.firstName} {a.doctor?.user?.lastName}
+                        </p>
                         <p className="text-[11px] text-[#626A73]">{a.department?.name} • {formatDateTime(a.scheduledAt)}</p>
                       </div>
-                      <Badge tone="teal">{a.status}</Badge>
+                      <Badge tone={a.status === 'COMPLETED' ? 'teal' : a.status === 'CANCELLED' ? 'rose' : 'brand'}>{a.status}</Badge>
                     </div>
                   ))}
                 </div>

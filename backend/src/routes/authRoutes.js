@@ -81,6 +81,10 @@ const patientSelfRegisterSchema = z.object({
   phone: z.string().trim().min(6, 'Phone number is required.'),
   dateOfBirth: z.string().optional(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY']).optional(),
+  bloodGroup: z.string().trim().max(10).optional().nullable(),
+  address: z.string().trim().max(300).optional().nullable(),
+  emergencyContact: z.string().trim().max(120).optional().nullable(),
+  emergencyPhone: z.string().trim().max(30).optional().nullable(),
   role: z.string().optional(),
 });
 

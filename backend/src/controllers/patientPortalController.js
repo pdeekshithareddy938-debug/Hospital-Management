@@ -178,11 +178,16 @@ export const listBookableDoctorsAndSlots = asyncHandler(async (req, res) => {
       const docBookedTimes = bookedApts
         .filter((a) => a.doctorId === d.id)
         .map((a) => new Date(a.scheduledAt).toISOString().slice(11, 16));
-      const slots = defaultSlots.map((slot) => ({
-        time: slot,
-        iso: `${dateStr}T${slot}:00.000Z`,
-        available: !docBookedTimes.includes(slot),
-      }));
+      const nowMs = Date.now();
+      const slots = defaultSlots.map((slot) => {
+        const slotIso = `${dateStr}T${slot}:00.000Z`;
+        const isPast = new Date(slotIso).getTime() <= nowMs;
+        return {
+          time: slot,
+          iso: slotIso,
+          available: !isPast && !docBookedTimes.includes(slot),
+        };
+      });
       return {
         id: d.id,
         name: fullName,
@@ -253,6 +258,9 @@ export const bookOwnAppointment = asyncHandler(async (req, res) => {
   const patient = await resolveOwnPatient(req);
   const scheduledAt = new Date(req.body.scheduledAt);
   if (Number.isNaN(scheduledAt.getTime())) throw new ApiError(400, 'Invalid appointment date/time.');
+  if (scheduledAt.getTime() <= Date.now()) {
+    throw new ApiError(400, 'Appointments cannot be booked in the past. Please choose a future date and time.');
+  }
 
   const doctor = await prisma.staffProfile.findUnique({
     where: { id: req.body.doctorId },

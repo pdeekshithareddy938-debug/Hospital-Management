@@ -263,6 +263,7 @@ export function PatientAppointmentsQueueModule({ mode = 'appointments' }) {
   const { addToast } = useToast();
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
   const [deptId, setDeptId] = useState('');
+  const [availOnly, setAvailOnly] = useState(false);
   const [q, setQ] = useState('');
   const [catalog, setCatalog] = useState({ departments: [], doctors: [] });
   const [aptData, setAptData] = useState({ appointments: [], queueCards: [] });
@@ -398,6 +399,10 @@ export function PatientAppointmentsQueueModule({ mode = 'appointments' }) {
               <option value="">All Departments</option>
               {catalog.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
+            <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-surface-border px-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]">
+              <input type="checkbox" checked={availOnly} onChange={(e) => setAvailOnly(e.target.checked)} />
+              Available Only
+            </label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search doctor..." className="h-9 w-44 rounded-lg border border-surface-border pl-8 pr-2.5 text-xs dark:border-slate-700 dark:bg-[#0B1320]" />
@@ -406,18 +411,20 @@ export function PatientAppointmentsQueueModule({ mode = 'appointments' }) {
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
-          {catalog.doctors.map((doc) => (
+          {catalog.doctors
+            .filter((doc) => !availOnly || (doc.isAvailable !== false && doc.slots.some((s) => s.available)))
+            .map((doc) => (
             <div key={doc.id} className="rounded-xl border border-surface-border p-4 dark:border-slate-800">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="font-bold flex items-center gap-1.5"><Stethoscope className="h-4 w-4 text-tealclinical" /> {doc.name}</p>
                   <p className="text-ink-muted">{doc.specialization} · {doc.departmentName}</p>
-                  <p className="text-[11px] text-ink-muted">{doc.qualification}</p>
+                  <p className="text-[11px] text-ink-muted">{doc.qualification} · {doc.shiftPattern || 'DAY'} Shift</p>
                 </div>
                 <Badge tone="teal">{formatCurrency(doc.consultationFee)}</Badge>
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {doc.slots.slice(0, 6).map((sl) => (
+                {doc.slots.map((sl) => (
                   <button
                     type="button"
                     key={sl.time}
