@@ -390,7 +390,7 @@ export const cancelOwnAppointment = asyncHandler(async (req, res) => {
 
 export const getOwnMedicalRecords = asyncHandler(async (req, res) => {
   const patient = await resolveOwnPatient(req);
-  const [opdVisits, diagnoses, clinicalNotes, treatmentPlans, medicalRecords, admissions, prescriptions] = await Promise.all([
+  const [opdVisits, diagnoses, clinicalNotes, treatmentPlans, medicalRecords, admissions, prescriptions, vitalSigns, documents] = await Promise.all([
     prisma.opdVisit.findMany({
       where: { patientId: patient.id },
       include: { doctor: { include: { user: { select: { firstName: true, lastName: true } } } } },
@@ -421,6 +421,15 @@ export const getOwnMedicalRecords = asyncHandler(async (req, res) => {
       },
       orderBy: { createdAt: 'desc' },
     }),
+    prisma.vitalSigns.findMany({
+      where: { patientId: patient.id },
+      orderBy: { recordedAt: 'desc' },
+      take: 15,
+    }),
+    prisma.patientDocument.findMany({
+      where: { patientId: patient.id },
+      orderBy: { uploadedAt: 'desc' },
+    }),
   ]);
 
   res.status(200).json({
@@ -436,6 +445,8 @@ export const getOwnMedicalRecords = asyncHandler(async (req, res) => {
       medicalRecords,
       admissions,
       prescriptions,
+      vitalSigns,
+      documents,
     },
   });
 });

@@ -102,6 +102,46 @@ export function PatientMedicalRecordsModule() {
           </div>
         </Card>
       </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card title={`Recorded Vital Signs (${records.vitalSigns?.length || 0})`}>
+          {!(records.vitalSigns || []).length ? (
+            <p className="text-xs text-ink-muted">No vital sign readings recorded yet.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {records.vitalSigns.map((v) => (
+                <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-border p-3 dark:border-slate-800">
+                  <div>
+                    <p className="font-semibold">
+                      BP {v.bpSystolic || '-'}/{v.bpDiastolic || '-'} mmHg · HR {v.heartRate || '-'} bpm · SpO2 {v.spo2 || '-'}% · Temp {v.temperature || '-'}°C
+                    </p>
+                    <p className="text-[11px] text-ink-muted">{v.notes || 'Routine reading'} • {formatDateTime(v.recordedAt)}</p>
+                  </div>
+                  <Badge tone="teal">Verified</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card title={`Permitted Documents & Consents (${records.documents?.length || 0})`}>
+          {!(records.documents || []).length ? (
+            <p className="text-xs text-ink-muted">No attached documents uploaded for your chart yet.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {records.documents.map((doc) => (
+                <div key={doc.id} className="flex items-center justify-between rounded-lg border border-surface-border p-3 dark:border-slate-800">
+                  <div>
+                    <p className="flex items-center gap-1.5 font-semibold"><FileText className="h-3.5 w-3.5 text-brand" /> {doc.title}</p>
+                    <p className="text-[11px] text-ink-muted">{doc.documentType} • {formatDateOnly(doc.uploadedAt)}</p>
+                  </div>
+                  <Badge tone="brand">{doc.mimeType || 'PDF'}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
@@ -224,6 +264,9 @@ export function PatientDiagnosticsReportsModule() {
                   <Badge tone={rad.status === 'APPROVED' ? 'teal' : 'amber'}>{rad.status}</Badge>
                 </div>
                 <p className="mt-1 text-ink-muted">Findings: {rad.report?.findings || rad.findings || 'Report processing'}</p>
+                {rad.report?.impression && (
+                  <p className="mt-1 font-medium text-tealclinical">Impression: {rad.report.impression}</p>
+                )}
               </div>
             ))}
           </div>
@@ -305,6 +348,11 @@ export function PatientBillingPortalModule() {
                       <p className="text-ink-muted">
                         Total {formatCurrency(inv.totalAmount)} · Paid {formatCurrency(inv.paidAmount)} · Balance <strong>{formatCurrency(balance)}</strong>
                       </p>
+                      {Array.isArray(inv.lineItems?.items) && inv.lineItems.items.length > 0 && (
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          Items: {inv.lineItems.items.map((it) => `${it.description || it.name} (${formatCurrency(it.amount ?? it.unitPrice ?? 0)})`).join(' · ')}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge tone={inv.status === 'PAID' ? 'teal' : 'amber'}>{inv.effectiveStatus || inv.status}</Badge>
@@ -403,15 +451,30 @@ export function PatientBillingPortalModule() {
 export function PatientNotificationsModule() {
   const { addToast } = useToast();
   const [notifications, setNotifications] = useState([]);
+  const [prefs, setPrefs] = useState({ appointmentReminders: true, queueAlerts: true, reportReady: true, billingAlerts: true });
   const [fbForm, setFbForm] = useState({ authorName: '', department: 'General Medicine', rating: 5, comment: '' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  const loadNotifs = useCallback(() => {
     erpService
       .listPatientNotifications()
       .then((list) => setNotifications(list || []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    loadNotifs();
+  }, [loadNotifs]);
+
+  const handleMarkRead = async (id) => {
+    try {
+      await erpService.markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+      addToast('Notification marked as read.', 'info');
+    } catch (err) {
+      addToast(err.message || 'Unable to update notification.', 'error');
+    }
+  };
 
   const handleFeedback = async (e) => {
     e.preventDefault();
@@ -429,36 +492,66 @@ export function PatientNotificationsModule() {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <Card title="Patient Notifications" className="lg:col-span-7">
+      <Card title={`Patient Notifications (${notifications.filter((n) => !n.isRead).length} unread)`} className="lg:col-span-7">
         {notifications.length === 0 ? (
           <p className="text-xs text-ink-muted">No notifications right now.</p>
         ) : (
           <div className="space-y-2 text-xs">
             {notifications.map((n) => (
-              <div key={n.id} className="flex justify-between rounded-lg border border-surface-border p-3 dark:border-slate-800">
+              <div key={n.id} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3 ${n.isRead ? 'border-surface-border opacity-75 dark:border-slate-800' : 'border-tealclinical/40 bg-[#F0FDFA]/50 dark:border-emerald-900/40 dark:bg-emerald-950/20'}`}>
                 <div className="flex gap-2">
                   <Bell className="mt-0.5 h-4 w-4 text-tealclinical" />
                   <div>
                     <p className="font-bold">{n.title}</p>
                     <p className="text-ink-muted">{n.message}</p>
+                    <span className="text-[10px] text-ink-muted">{formatDateTime(n.createdAt)}</span>
                   </div>
                 </div>
-                <span className="text-[11px] text-ink-muted">{formatDateTime(n.createdAt)}</span>
+                {n.isRead ? (
+                  <Badge tone="neutral">Read</Badge>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => handleMarkRead(n.id)}>Mark Read</Button>
+                )}
               </div>
             ))}
           </div>
         )}
       </Card>
 
-      <Card title="Submit Patient Feedback" className="lg:col-span-5">
-        <form onSubmit={handleFeedback} className="space-y-3">
-          <Input label="Your Name" required value={fbForm.authorName} onChange={(e) => setFbForm({ ...fbForm, authorName: e.target.value })} placeholder="Aarav Sharma" />
-          <Input label="Department Visited" required value={fbForm.department} onChange={(e) => setFbForm({ ...fbForm, department: e.target.value })} />
-          <Input label="Rating (1-5)" type="number" min={1} max={5} value={fbForm.rating} onChange={(e) => setFbForm({ ...fbForm, rating: Number(e.target.value) })} />
-          <Input label="Feedback / Experience" required value={fbForm.comment} onChange={(e) => setFbForm({ ...fbForm, comment: e.target.value })} placeholder="Doctor explained diagnosis clearly and queue was smooth..." />
-          <Button type="submit" loading={saving} icon={Star} className="w-full">Submit Feedback</Button>
-        </form>
-      </Card>
+      <div className="space-y-6 lg:col-span-5">
+        <Card title="Notification Preferences">
+          <div className="space-y-2 text-xs">
+            {[
+              { key: 'appointmentReminders', label: 'Appointment Reminders' },
+              { key: 'queueAlerts', label: 'Live Token & Queue Updates' },
+              { key: 'reportReady', label: 'Lab & Radiology Report Availability' },
+              { key: 'billingAlerts', label: 'Prescription & Billing Alerts' },
+            ].map((item) => (
+              <label key={item.key} className="flex cursor-pointer items-center justify-between rounded-lg border border-surface-border px-3 py-2 dark:border-slate-800">
+                <span>{item.label}</span>
+                <input
+                  type="checkbox"
+                  checked={prefs[item.key]}
+                  onChange={(e) => {
+                    setPrefs((p) => ({ ...p, [item.key]: e.target.checked }));
+                    addToast(`Preference updated: ${item.label}`, 'info');
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </Card>
+
+        <Card title="Submit Patient Feedback">
+          <form onSubmit={handleFeedback} className="space-y-3">
+            <Input label="Your Name" required value={fbForm.authorName} onChange={(e) => setFbForm({ ...fbForm, authorName: e.target.value })} placeholder="Aarav Sharma" />
+            <Input label="Department Visited" required value={fbForm.department} onChange={(e) => setFbForm({ ...fbForm, department: e.target.value })} />
+            <Input label="Rating (1-5)" type="number" min={1} max={5} value={fbForm.rating} onChange={(e) => setFbForm({ ...fbForm, rating: Number(e.target.value) })} />
+            <Input label="Feedback / Experience" required value={fbForm.comment} onChange={(e) => setFbForm({ ...fbForm, comment: e.target.value })} placeholder="Doctor explained diagnosis clearly and queue was smooth..." />
+            <Button type="submit" loading={saving} icon={Star} className="w-full">Submit Feedback</Button>
+          </form>
+        </Card>
+      </div>
     </div>
   );
 }
