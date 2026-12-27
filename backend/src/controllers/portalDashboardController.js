@@ -1,16 +1,8 @@
 import { prisma } from '../config/database.js';
-import { PORTAL_BY_KEY } from '../../../shared/portals.js';
-import { ApiError, asyncHandler } from '../utils/http.js';
+import { asyncHandler } from '../utils/http.js';
 
 export const getPortalDashboard = asyncHandler(async (req, res) => {
   const key = req.params.portalKey;
-  const portalMeta = PORTAL_BY_KEY[key];
-  if (portalMeta) {
-    const allowed = portalMeta.allowedRoles || [portalMeta.role];
-    if (req.user.role !== 'SUPER_ADMIN' && !allowed.includes(req.user.role)) {
-      throw new ApiError(403, `Role ${req.user.role} is not authorized for ${portalMeta.name}.`);
-    }
-  }
   const hId = req.user.hospitalId;
 
   const [
@@ -124,36 +116,6 @@ export const getPortalDashboard = asyncHandler(async (req, res) => {
       { label: 'Available Beds', value: availableBeds },
       { label: 'Emergency Active', value: emergencies.filter((e) => e.status === 'ACTIVE' || e.status === 'IN_TREATMENT').length },
       { label: 'Pending Prescriptions', value: prescriptions.filter((p) => p.status === 'PENDING').length },
-    ],
-    EMERGENCY_IPD: [
-      { label: 'Total ER Cases', value: emergencies.length },
-      { label: 'Active ER Triage', value: emergencies.filter((e) => ['TRIAGED', 'ACTIVE', 'IN_TREATMENT'].includes(e.status)).length },
-      { label: 'Active Admissions', value: activeAdmissions },
-      { label: 'Occupied Beds', value: occupiedBeds },
-      { label: 'Available Beds', value: availableBeds },
-    ],
-    DIAGNOSTICS: [
-      { label: 'Total Lab Orders', value: labOrders.length },
-      { label: 'Pending Lab Tests', value: labOrders.filter((l) => l.status !== 'RELEASED').length },
-      { label: 'Radiology Orders', value: radOrders.length },
-      { label: 'Pending Imaging', value: radOrders.filter((r) => r.status !== 'RELEASED').length },
-      { label: 'Released Reports', value: labOrders.filter((l) => l.status === 'RELEASED').length + radOrders.filter((r) => r.status === 'RELEASED').length },
-    ],
-    FINANCE_ADMIN: [
-      { label: 'Total Collections', value: `₹${totalRevenue.toLocaleString()}` },
-      { label: 'Outstanding Due', value: `₹${outstanding.toLocaleString()}` },
-      { label: 'Insurance Claims', value: claims.length },
-      { label: 'Inventory Alerts', value: lowStockInv },
-      { label: 'Purchase Orders', value: purchaseOrders },
-      { label: 'Pending Leaves', value: leavePendingCount },
-    ],
-    OPERATIONS_ANALYTICS: [
-      { label: 'Scheduled Surgeries', value: surgeries.filter((s) => s.status === 'SCHEDULED').length },
-      { label: 'Completed Surgeries', value: surgeries.filter((s) => s.status === 'COMPLETED').length },
-      { label: 'Bed Occupancy', value: `${beds.length ? Math.round((occupiedBeds / beds.length) * 100) : 0}%` },
-      { label: 'Available Beds', value: availableBeds },
-      { label: 'Total Patients', value: patientsCount },
-      { label: 'Hospital Revenue', value: `₹${totalRevenue.toLocaleString()}` },
     ],
     OPD: [
       { label: 'Total OPD Queue', value: appointments.length },

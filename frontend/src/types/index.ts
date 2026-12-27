@@ -18,11 +18,8 @@ export interface PortalMeta {
   name: string;
   shortName: string;
   role: string;
-  allowedRoles?: string[];
   category: string;
   accent: string;
   description: string;
   email: string;
-  modules?: string[];
-  demoAccounts?: { role: string; email: string; label: string }[];
 }

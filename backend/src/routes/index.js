@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PORTALS } from '../../../shared/portals.js';
 import { prisma } from '../config/database.js';
 import { authenticate, authorizeRoles, validateBody } from '../middleware/auth.js';
-import { getPublicOverview, login, registerPatient, getMe, updateProfile, logout, refreshSession, listNotifications, markNotificationRead } from '../controllers/authController.js';
+import { getPublicOverview, login, registerPatient, forgotPassword, resetPassword, getMe, updateProfile, logout, refreshSession, listNotifications, markNotificationRead } from '../controllers/authController.js';
 import { getPortalDashboard } from '../controllers/portalDashboardController.js';
 import {
   listPatients,
@@ -55,7 +55,7 @@ import {
 import { listGovernanceData, createDepartment, createStaffUser, listHrRecords, createHrEntry, submitFeedback } from '../controllers/governanceHrController.js';
 
 const router = Router();
-const ALL_STAFF = Array.from(new Set(PORTALS.flatMap((p) => p.allowedRoles || [p.role]))).filter((r) => r !== 'PATIENT');
+const ALL_STAFF = PORTALS.map((p) => p.role).filter((r) => r !== 'PATIENT');
 
 // Public & Auth
 router.get('/health', async (_req, res) => {
@@ -79,6 +79,8 @@ router.post('/auth/register-patient', validateBody(z.object({
   emergencyPhone: z.string().optional(),
 })), registerPatient);
 router.post('/auth/refresh', refreshSession);
+router.post('/auth/forgot-password', validateBody(z.object({ identifier: z.string().min(2), portalKey: z.string().optional() })), forgotPassword);
+router.post('/auth/reset-password', validateBody(z.object({ identifier: z.string().min(2), code: z.string().min(4), newPassword: z.string().min(8), portalKey: z.string().optional() })), resetPassword);
 
 router.use(authenticate);
 router.get('/auth/me', getMe);

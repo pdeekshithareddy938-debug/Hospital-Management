@@ -2,8 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
 @layer utilities {
   .glass-card {
     @apply rounded-2xl border border-white/60 bg-white/80 backdrop-blur-xl shadow-glass;
+  }
+  .abyss-glass {
+    @apply rounded-2xl border border-white/15 bg-[#071122]/80 backdrop-blur-2xl shadow-[0_24px_64px_rgba(2,8,23,0.55)];
+  }
+  .abyss-light-glass {
+    @apply rounded-2xl border border-white/50 bg-white/75 backdrop-blur-2xl shadow-[0_20px_50px_rgba(14,116,144,0.12)];
+  }
+  .font-editorial {
+    font-family: 'Fraunces', Georgia, serif;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@keyframes pulse-ekg {
+  0%, 100% {
+    stroke-dashoffset: 240;
+  }
+  50% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ekg-line {
+  stroke-dasharray: 240;
+  animation: pulse-ekg 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ekg-line {
+    animation: none;
   }
 }

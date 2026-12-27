@@ -70,12 +70,7 @@ export function LabRadiologyModule({ kind }: { kind: 'lab' | 'radiology' }) {
     }
   };
 
-  const canOrder = kind === 'lab'
-    ? ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'LAB_TECHNICIAN', 'EMERGENCY_COORDINATOR'].includes(user?.role || '')
-    : ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'RADIOLOGIST', 'EMERGENCY_COORDINATOR'].includes(user?.role || '');
-  const canProcess = kind === 'lab'
-    ? ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'LAB_TECHNICIAN', 'DOCTOR'].includes(user?.role || '')
-    : ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RADIOLOGIST'].includes(user?.role || '');
+  const canOrder = user?.role !== 'PATIENT';
 
   return (
     <div className="space-y-6 text-xs">
@@ -125,7 +120,7 @@ export function LabRadiologyModule({ kind }: { kind: 'lab' | 'radiology' }) {
                 <p className="mt-2 font-semibold text-emerald-700">Findings: {o.report.findings} · Impression: {o.report.impression}</p>
               )}
 
-              {canProcess && o.status !== 'RELEASED' && (
+              {canOrder && o.status !== 'RELEASED' && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <input placeholder={kind === 'lab' ? 'Enter result value...' : 'Enter findings...'} value={resVal[o.id] || ''} onChange={(e) => setResVal({ ...resVal, [o.id]: e.target.value })} className="h-8 rounded-lg border px-2.5" />
                   {kind === 'lab' ? (

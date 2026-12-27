@@ -21,7 +21,6 @@ export function App() {
         <Route path="/register-patient" element={<PatientSelfRegisterPage />} />
         <Route path="/portal/:portalSlug/login" element={<PortalAuthPage />} />
         <Route path="/portal/:portalSlug/dashboard" element={<PortalShellRouter />} />
-        <Route path="/portal/:portalSlug/:tabId" element={<PortalShellRouter />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

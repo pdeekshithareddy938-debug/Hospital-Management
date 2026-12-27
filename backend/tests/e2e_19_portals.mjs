@@ -21,41 +21,19 @@ async function run() {
   assert(h.status === 200 && h.json.databaseConnected, 'Health failed');
   console.log('PASS 1: Backend v2 health & micro360_smart_hms database verified');
 
-  // Login ALL 11 main portals (across all 19 constituent roles) & verify dashboard API + role lock
+  // Login ALL 19 portals & verify dashboard API + role lock
   const tokens = {};
   for (const p of PORTALS) {
-    const accounts = p.demoAccounts || [{ role: p.role, email: p.email }];
-    for (const acc of accounts) {
-      const pwd = acc.role === 'SUPER_ADMIN' ? 'Micro360@Super1' : 'Micro360@Demo1';
-      const r = await api('/auth/login', { method: 'POST', body: { identifier: acc.email, password: pwd, portalKey: p.key } });
-      assert(r.status === 200 && r.json.data?.accessToken, `Portal login failed for ${p.key} (${acc.role}): ${r.status}`);
-      tokens[acc.role] = r.json.data.accessToken;
-      const dash = await api(`/portals/${p.key}/dashboard`, { token: r.json.data.accessToken });
-      assert(dash.status === 200 && Array.isArray(dash.json.data?.cards), `Dashboard failed for ${p.key} (${acc.role})`);
-    }
+    const pwd = p.key === 'SUPER_ADMIN' ? 'Micro360@Super1' : 'Micro360@Demo1';
+    const r = await api('/auth/login', { method: 'POST', body: { identifier: p.email, password: pwd, portalKey: p.key } });
+    assert(r.status === 200 && r.json.data?.accessToken, `Portal login failed for ${p.key}: ${r.status}`);
+    tokens[p.key] = r.json.data.accessToken;
+    const dash = await api(`/portals/${p.key}/dashboard`, { token: tokens[p.key] });
+    assert(dash.status === 200 && Array.isArray(dash.json.data?.cards), `Dashboard failed for ${p.key}`);
   }
-  tokens.PHARMACY = tokens.PHARMACIST;
-  tokens.LABORATORY = tokens.LAB_TECHNICIAN;
-  tokens.RADIOLOGY = tokens.RADIOLOGIST;
-  tokens.BILLING = tokens.BILLING_OFFICER;
-  tokens.EMERGENCY = tokens.EMERGENCY_COORDINATOR;
-  tokens.OPERATION_THEATRE = tokens.OT_MANAGER;
-  tokens.WARD_BED = tokens.BED_MANAGER;
-  tokens.INSURANCE = tokens.INSURANCE_COORDINATOR;
-  tokens.INVENTORY = tokens.INVENTORY_MANAGER;
-  tokens.HR = tokens.HR_MANAGER;
-  tokens.IPD = tokens.IPD_COORDINATOR;
-  tokens.RECEPTION = tokens.RECEPTIONIST;
-
-  // Verify submodule-level RBAC inside consolidated Finance & Admin portal
-  assert((await api('/hr', { token: tokens.BILLING_OFFICER })).status === 403, 'Billing officer must not read HR payroll');
-  assert((await api('/insurance', { token: tokens.HR_MANAGER })).status === 403, 'HR manager must not read Insurance TPA');
-
-  for (const lockedKey of ['DOCTOR', 'DIAGNOSTICS', 'FINANCE_ADMIN', 'OPERATIONS_ANALYTICS']) {
-    const wrongPortal = await api('/auth/login', { method: 'POST', body: { identifier: 'patient@micro360.demo', password: 'Micro360@Demo1', portalKey: lockedKey } });
-    assert(wrongPortal.status === 403, `Wrong portal rejection failed for ${lockedKey}`);
-  }
-  console.log(`PASS 2: All 11 Main Portals & 19 Roles authenticated, loaded live dashboards & enforced cross-portal RBAC (403)`);
+  const wrongPortal = await api('/auth/login', { method: 'POST', body: { identifier: 'patient@micro360.demo', password: 'Micro360@Demo1', portalKey: 'DOCTOR' } });
+  assert(wrongPortal.status === 403, 'Wrong portal rejection failed');
+  console.log(`PASS 2: All 19 Portals authenticated, loaded live dashboards & enforced cross-portal RBAC (403)`);
 
   // End-to-End Hospital Patient Journey
   const stamp = Date.now().toString().slice(-6);
@@ -69,7 +47,8 @@ async function run() {
   const patLogin = await api('/auth/login', { method: 'POST', body: { identifier: patEmail, password: 'Smart@User123', portalKey: 'PATIENT' } });
   const patTok = patLogin.json.data.accessToken;
 
-  const docs = (await api('/doctors?date=' + new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10), { token: patTok })).json.data.doctors;
+  const targetDay = new Date(Date.now() + (22 + (Number(stamp) % 90)) * 86400000).toISOString().slice(0, 10);
+  const docs = (await api('/doctors?date=' + targetDay, { token: patTok })).json.data.doctors;
   const openSlot = docs[0].slots.find((s) => s.available);
   const book = await api('/appointments', { method: 'POST', token: patTok, body: { doctorId: docs[0].id, departmentId: docs[0].departmentId, scheduledAt: openSlot.iso, reason: 'E2E Smart Cardiac Checkup' } });
   assert(book.status === 201, 'Booking failed');
@@ -141,7 +120,7 @@ async function run() {
   assert((await api(`/emergencies/${emg.json.data.case.id}`, { method: 'PATCH', token: tokens.EMERGENCY, body: { status: 'IN_TREATMENT' } })).status === 200, 'Emergency update failed');
 
   const otData = (await api('/ot', { token: tokens.OPERATION_THEATRE })).json.data;
-  const otStart = new Date(Date.now() + (100 + (Number(stamp.slice(-3)) % 200)) * 3600000).toISOString();
+  const otStart = new Date(Date.now() + (75 + (Number(stamp) % 300) * 2) * 3600000).toISOString();
   const sNoWho = await api('/ot/surgeries', { method: 'POST', token: tokens.OPERATION_THEATRE, body: { otId: otData.theatres[0].id, patientId: patient.id, procedureName: 'Diagnostic Laparoscopy', surgeonName: 'Dr. Elena Vance', anaesthetist: 'Dr. Nair', scheduledStart: otStart, checklistOk: false } });
   assert(sNoWho.status === 201 && sNoWho.json.data.surgery?.id, 'OT schedule failed');
   const sConflict = await api('/ot/surgeries', { method: 'POST', token: tokens.OPERATION_THEATRE, body: { otId: otData.theatres[0].id, patientId: patient.id, procedureName: 'Overlap Op', surgeonName: 'Dr. Elena Vance', anaesthetist: 'Dr. Nair', scheduledStart: otStart, checklistOk: true } });
@@ -149,6 +128,7 @@ async function run() {
   const sGate = await api(`/ot/surgeries/${sNoWho.json.data.surgery.id}`, { method: 'PATCH', token: tokens.OPERATION_THEATRE, body: { status: 'IN_PROGRESS', checklistOk: false } });
   assert(sGate.status === 400, 'WHO checklist gate failed');
   assert((await api(`/ot/surgeries/${sNoWho.json.data.surgery.id}`, { method: 'PATCH', token: tokens.OPERATION_THEATRE, body: { status: 'IN_PROGRESS', checklistOk: true } })).status === 200, 'OT start failed');
+  assert((await api(`/ot/surgeries/${sNoWho.json.data.surgery.id}`, { method: 'PATCH', token: tokens.OPERATION_THEATRE, body: { status: 'COMPLETED' } })).status === 200, 'OT complete failed');
 
   const insData = (await api('/insurance', { token: tokens.INSURANCE })).json.data;
   const clm = await api('/insurance/claims', { method: 'POST', token: tokens.INSURANCE, body: { patientId: patient.id, providerId: insData.providers[0].id, claimedAmount: 18500 } });

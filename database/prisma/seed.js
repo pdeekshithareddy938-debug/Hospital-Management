@@ -52,7 +52,7 @@ async function main() {
     },
   });
 
-  // 2. Roles & Permissions mapped to the 11 Main Portals
+  // 2. Roles & Permissions
   const roleSeeds = [
     ['SUPER_ADMIN', 'Super Admin', 'SUPER_ADMIN'],
     ['HOSPITAL_ADMIN', 'Hospital Admin', 'HOSPITAL_ADMIN'],
@@ -60,19 +60,19 @@ async function main() {
     ['RECEPTIONIST', 'Receptionist', 'RECEPTION'],
     ['DOCTOR', 'Doctor', 'DOCTOR'],
     ['NURSE', 'Nurse', 'NURSE'],
-    ['OPD_COORDINATOR', 'OPD Coordinator', 'RECEPTION'],
-    ['IPD_COORDINATOR', 'IPD Coordinator', 'EMERGENCY_IPD'],
-    ['EMERGENCY_COORDINATOR', 'Emergency Coordinator', 'EMERGENCY_IPD'],
-    ['LAB_TECHNICIAN', 'Lab Technician', 'DIAGNOSTICS'],
-    ['RADIOLOGIST', 'Radiologist', 'DIAGNOSTICS'],
+    ['OPD_COORDINATOR', 'OPD Coordinator', 'OPD'],
+    ['IPD_COORDINATOR', 'IPD Coordinator', 'IPD'],
+    ['EMERGENCY_COORDINATOR', 'Emergency Coordinator', 'EMERGENCY'],
+    ['LAB_TECHNICIAN', 'Lab Technician', 'LABORATORY'],
+    ['RADIOLOGIST', 'Radiologist', 'RADIOLOGY'],
     ['PHARMACIST', 'Pharmacist', 'PHARMACY'],
-    ['BILLING_OFFICER', 'Billing Officer', 'FINANCE_ADMIN'],
-    ['INSURANCE_COORDINATOR', 'Insurance Coordinator', 'FINANCE_ADMIN'],
-    ['OT_MANAGER', 'OT Manager', 'OPERATIONS_ANALYTICS'],
-    ['BED_MANAGER', 'Ward & Bed Manager', 'OPERATIONS_ANALYTICS'],
-    ['INVENTORY_MANAGER', 'Inventory Manager', 'FINANCE_ADMIN'],
-    ['HR_MANAGER', 'HR Manager', 'FINANCE_ADMIN'],
-    ['ANALYTICS_OFFICER', 'Analytics Officer', 'OPERATIONS_ANALYTICS'],
+    ['BILLING_OFFICER', 'Billing Officer', 'BILLING'],
+    ['INSURANCE_COORDINATOR', 'Insurance Coordinator', 'INSURANCE'],
+    ['OT_MANAGER', 'OT Manager', 'OPERATION_THEATRE'],
+    ['BED_MANAGER', 'Ward & Bed Manager', 'WARD_BED'],
+    ['INVENTORY_MANAGER', 'Inventory Manager', 'INVENTORY'],
+    ['HR_MANAGER', 'HR Manager', 'HR'],
+    ['ANALYTICS_OFFICER', 'Analytics Officer', 'ANALYTICS'],
   ];
 
   const rolesMap = {};

@@ -5,16 +5,9 @@ import { PortalMeta } from '../types';
 import { useAuthStore } from '../store/useAuthStore';
 import { smartApi } from '../services/api';
 
-interface NavTab {
-  id: string;
-  label: string;
-  section?: string;
-  locked?: boolean;
-}
-
 interface ShellProps {
   portal: PortalMeta;
-  navTabs: NavTab[];
+  navTabs: { id: string; label: string }[];
   activeTab: string;
   onSelectTab: (id: string) => void;
   children: ReactNode;
@@ -58,39 +51,27 @@ export function PortalWorkspaceShell({ portal, navTabs, activeTab, onSelectTab, 
         </div>
 
         <nav className="space-y-1 p-3">
-          {navTabs.map((tab, idx) => {
-            const showHeader = tab.section && (idx === 0 || navTabs[idx - 1].section !== tab.section);
-            return (
-              <div key={tab.id}>
-                {showHeader && (
-                  <p className="px-3 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                    {tab.section}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectTab(tab.id);
-                    setSidebarOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
-                    activeTab === tab.id
-                      ? 'bg-gradient-to-r from-sky-600 to-cyan-600 text-white shadow-sm'
-                      : tab.locked
-                      ? 'text-slate-400 hover:bg-slate-50'
-                      : 'text-slate-600 hover:bg-sky-50 hover:text-sky-800'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.locked && <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />}
-                </button>
-              </div>
-            );
-          })}
+          {navTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                onSelectTab(tab.id);
+                setSidebarOpen(false);
+              }}
+              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                activeTab === tab.id
+                  ? 'bg-gradient-to-r from-sky-600 to-cyan-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-sky-50 hover:text-sky-800'
+              }`}
+            >
+              <span>{tab.label}</span>
+            </button>
+          ))}
         </nav>
 
         <div className="mt-auto border-t border-slate-100 p-4 text-[11px] text-slate-500">
-          <Link to="/portals" className="block font-bold text-sky-700 hover:underline">Switch Portal (11 Portals) →</Link>
+          <Link to="/portals" className="block font-bold text-sky-700 hover:underline">Switch Portal (19 Portals) →</Link>
         </div>
       </aside>
 

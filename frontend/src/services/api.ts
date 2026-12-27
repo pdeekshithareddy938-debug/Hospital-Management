@@ -27,6 +27,10 @@ export const smartApi = {
     apiCall<{ accessToken: string; refreshToken: string; user: any }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   registerPatient: (payload: Record<string, any>) =>
     apiCall('/auth/register-patient', { method: 'POST', body: JSON.stringify(payload) }),
+  forgotPassword: (payload: { identifier: string; portalKey?: string }) =>
+    apiCall<{ maskedEmail: string; expiresInMinutes: number; devResetCode?: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify(payload) }),
+  resetPassword: (payload: { identifier: string; code: string; newPassword: string; portalKey?: string }) =>
+    apiCall('/auth/reset-password', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => apiCall('/auth/me'),
   updateProfile: (payload: Record<string, any>) => apiCall('/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
   logout: (refreshToken?: string | null) => apiCall('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) }).catch(() => null),
