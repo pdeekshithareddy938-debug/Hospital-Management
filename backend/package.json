@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "node src/server.js",
     "start": "node src/server.js",
+    "postinstall": "prisma generate --schema=../database/prisma/schema.prisma",
+    "prisma:generate": "prisma generate --schema=../database/prisma/schema.prisma",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
