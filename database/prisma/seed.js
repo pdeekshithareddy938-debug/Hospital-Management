@@ -52,6 +52,21 @@ async function main() {
     },
   });
 
+  // 1b. Architectural Hospital Floors
+  const floorSeeds = [
+    ['F1', 'Floor 01 — Atrium & Emergency', 'Reception, Emergency Bay & Radiology', 1],
+    ['F2', 'Floor 02 — Outpatient Clinics & Pharmacy', 'Consultation Suites, Pharmacy & Billing', 2],
+    ['F3', 'Floor 03 — Inpatient Suites, ICU & OT', 'Patient Suites, Operation Theatres & Critical Care', 3],
+    ['F4', 'Floor 04 — Diagnostics Lab & Administration', 'Pathology Analyzers, Governance & Helipad', 4],
+  ];
+  for (const [code, name, wingsSummary, sortOrder] of floorSeeds) {
+    await prisma.hospitalFloor.upsert({
+      where: { hospitalId_code: { hospitalId: hospital.id, code } },
+      update: { name, wingsSummary, sortOrder },
+      create: { hospitalId: hospital.id, code, name, wingsSummary, sortOrder },
+    });
+  }
+
   // 2. Roles & Permissions
   const roleSeeds = [
     ['SUPER_ADMIN', 'Super Admin', 'SUPER_ADMIN'],

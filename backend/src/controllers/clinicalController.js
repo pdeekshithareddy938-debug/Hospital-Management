@@ -2,6 +2,7 @@ import { prisma } from '../config/database.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { recordAudit, createNotification } from '../utils/audit.js';
 import { emitSyncEvent } from '../config/socket.js';
+import { sendTransactionalEmail } from '../services/brevoService.js';
 
 export const listPatients = asyncHandler(async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -206,7 +207,7 @@ export const createAppointment = asyncHandler(async (req, res) => {
         reason: reason || 'Scheduled Hospital Consultation',
       },
       include: {
-        patient: { select: { mrn: true, firstName: true, lastName: true } },
+        patient: { select: { mrn: true, firstName: true, lastName: true, email: true, userId: true } },
         doctor: { include: { user: { select: { firstName: true, lastName: true } } } },
         department: true,
       },
@@ -218,6 +219,22 @@ export const createAppointment = asyncHandler(async (req, res) => {
     title: `New Appointment ${appointment.appointmentNo}`,
     message: `${appointment.patient.firstName} ${appointment.patient.lastName} booked Token #${appointment.tokenNumber}.`,
   });
+  if (appointment.patient.email) {
+    await sendTransactionalEmail({
+      userId: appointment.patient.userId || req.user.id,
+      toEmail: appointment.patient.email,
+      toName: `${appointment.patient.firstName} ${appointment.patient.lastName}`,
+      templateKey: 'APPOINTMENT_BOOKED',
+      params: {
+        appointmentNo: appointment.appointmentNo,
+        tokenNumber: appointment.tokenNumber,
+        doctorName: `Dr. ${appointment.doctor.user.firstName} ${appointment.doctor.user.lastName}`,
+        scheduledAt: new Date(appointment.scheduledAt).toLocaleString(),
+      },
+      resourceType: 'Appointment',
+      resourceId: appointment.id,
+    });
+  }
   await recordAudit({ userId: req.user.id, action: 'APPOINTMENT_BOOKED', resource: 'Appointment', resourceId: appointment.id });
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['RECEPTIONIST', 'DOCTOR', 'OPD_COORDINATOR', 'PATIENT'], event: 'appointment:created', payload: { appointmentNo: appointment.appointmentNo } });
 
@@ -238,9 +255,20 @@ export const updateAppointmentAction = asyncHandler(async (req, res) => {
       ...(status === 'CHECKED_IN' ? { checkedInAt: new Date() } : {}),
       ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}),
     },
-    include: { patient: { select: { mrn: true, firstName: true, lastName: true } }, doctor: { include: { user: { select: { firstName: true, lastName: true } } } }, department: true },
+    include: { patient: { select: { mrn: true, firstName: true, lastName: true, email: true, userId: true } }, doctor: { include: { user: { select: { firstName: true, lastName: true } } } }, department: true },
   });
 
+  if (updated.patient.email) {
+    await sendTransactionalEmail({
+      userId: updated.patient.userId || req.user.id,
+      toEmail: updated.patient.email,
+      toName: `${updated.patient.firstName} ${updated.patient.lastName}`,
+      templateKey: updated.status === 'CANCELLED' ? 'APPOINTMENT_CANCELLED' : 'APPOINTMENT_UPDATED',
+      params: { appointmentNo: updated.appointmentNo, status: updated.status },
+      resourceType: 'Appointment',
+      resourceId: updated.id,
+    });
+  }
   await recordAudit({ userId: req.user.id, action: `APPOINTMENT_${updated.status}`, resource: 'Appointment', resourceId: updated.id });
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['RECEPTIONIST', 'DOCTOR', 'OPD_COORDINATOR', 'PATIENT'], event: 'queue:updated', payload: { appointmentNo: updated.appointmentNo, status: updated.status } });
   res.json({ success: true, message: `Appointment updated to ${updated.status}.`, data: { appointment: updated } });
@@ -308,6 +336,18 @@ export const createConsultationAndPrescription = asyncHandler(async (req, res) =
       title: `New E-Prescription ${result.prescription.rxNumber}`,
       message: `${result.prescription.items.length} medication item(s) awaiting Pharmacy dispensing.`,
     });
+    const pat = await prisma.patient.findUnique({ where: { id: patientId }, select: { email: true, firstName: true, lastName: true, userId: true } });
+    if (pat?.email) {
+      await sendTransactionalEmail({
+        userId: pat.userId || null,
+        toEmail: pat.email,
+        toName: `${pat.firstName} ${pat.lastName}`,
+        templateKey: 'PRESCRIPTION_ISSUED',
+        params: { rxNumber: result.prescription.rxNumber },
+        resourceType: 'Prescription',
+        resourceId: result.prescription.id,
+      });
+    }
   }
   await recordAudit({ userId: req.user.id, action: 'CONSULTATION_SAVED', resource: 'Consultation', resourceId: result.consultation.id });
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['PHARMACIST', 'NURSE', 'PATIENT', 'RECEPTIONIST'], event: 'data:sync', payload: { type: 'consultation' } });
@@ -390,6 +430,17 @@ export const createAdmission = asyncHandler(async (req, res) => {
   });
 
   await recordAudit({ userId: req.user.id, action: 'PATIENT_ADMITTED', resource: 'IpdAdmission', resourceId: admission.id });
+  if (admission.patient?.email) {
+    await sendTransactionalEmail({
+      userId: admission.patient.userId || null,
+      toEmail: admission.patient.email,
+      toName: `${admission.patient.firstName} ${admission.patient.lastName}`,
+      templateKey: 'ADMISSION_CREATED',
+      params: { admissionNo: admission.admissionNo, bedNumber: admission.bed?.bedNumber || '' },
+      resourceType: 'IpdAdmission',
+      resourceId: admission.id,
+    });
+  }
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['IPD_COORDINATOR', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'BILLING_OFFICER'], event: 'admission:created', payload: { admissionNo: admission.admissionNo } });
   res.status(201).json({ success: true, message: `Patient admitted (${admission.admissionNo}) & bed locked.`, data: { admission } });
 });
@@ -430,6 +481,18 @@ export const completeDischarge = asyncHandler(async (req, res) => {
   });
 
   await recordAudit({ userId: req.user.id, action: 'PATIENT_DISCHARGED', resource: 'IpdAdmission', resourceId: discharged.id });
+  const patDis = await prisma.patient.findUnique({ where: { id: discharged.patientId }, select: { email: true, firstName: true, lastName: true, userId: true } });
+  if (patDis?.email) {
+    await sendTransactionalEmail({
+      userId: patDis.userId || null,
+      toEmail: patDis.email,
+      toName: `${patDis.firstName} ${patDis.lastName}`,
+      templateKey: 'DISCHARGE_SUMMARY',
+      params: { admissionNo: discharged.admissionNo },
+      resourceType: 'IpdAdmission',
+      resourceId: discharged.id,
+    });
+  }
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['RECEPTIONIST', 'NURSE', 'BED_MANAGER', 'BILLING_OFFICER', 'PATIENT'], event: 'data:sync', payload: { type: 'discharge', admissionId: discharged.id } });
   res.json({ success: true, message: 'Patient discharged cleanly; bed released to CLEANING status.', data: { admission: discharged } });
 });

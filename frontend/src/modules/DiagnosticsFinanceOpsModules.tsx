@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { smartApi } from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
+import { openRazorpayCheckout } from '../services/razorpayCheckout';
 
 export function LabRadiologyModule({ kind }: { kind: 'lab' | 'radiology' }) {
   const user = useAuthStore((s) => s.user);
@@ -225,8 +226,26 @@ export function PharmacyFinanceOpsModule({ mode }: { mode: 'pharmacy' | 'billing
   const handlePayInvoice = async (inv: any) => {
     const bal = Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
     try {
-      await smartApi.recordPayment({ invoiceId: inv.id, amount: bal, method: 'UPI' });
-      setMsg(`Recorded sandbox payment for ${inv.invoiceNo}.`);
+      if (state.razorpayEnabled) {
+        const ord = await smartApi.createRazorpayOrder({ invoiceId: inv.id, amount: bal });
+        const checkoutResult = await openRazorpayCheckout({
+          order: ord.order,
+          description: `Invoice ${inv.invoiceNo} (${inv.category})`,
+          prefill: {
+            name: `${inv.patient?.firstName || user?.firstName || ''} ${inv.patient?.lastName || user?.lastName || ''}`.trim(),
+            email: user?.email,
+          },
+        });
+        const verified = await smartApi.verifyRazorpayPayment({
+          invoiceId: inv.id,
+          amountInr: bal,
+          ...checkoutResult,
+        });
+        setMsg(verified?.payment?.receiptNo ? `Verified Razorpay receipt ${verified.payment.receiptNo}.` : `Payment verified for ${inv.invoiceNo}.`);
+      } else {
+        await smartApi.recordPayment({ invoiceId: inv.id, amount: bal, method: 'UPI' });
+        setMsg(`Recorded sandbox payment for ${inv.invoiceNo}.`);
+      }
       load();
     } catch (err: any) {
       setMsg(err.message);
@@ -397,7 +416,11 @@ export function PharmacyFinanceOpsModule({ mode }: { mode: 'pharmacy' | 'billing
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="rounded-full bg-sky-50 px-2.5 py-0.5 font-bold text-sky-700">{inv.status}</span>
-                      {bal > 0 && <button type="button" onClick={() => handlePayInvoice(inv)} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white">Pay ₹{bal}</button>}
+                      {bal > 0 && (
+                        <button type="button" onClick={() => handlePayInvoice(inv)} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white">
+                          {state.razorpayEnabled ? `Pay with Razorpay ₹${bal}` : `Pay ₹${bal}`}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

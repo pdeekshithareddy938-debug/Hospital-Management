@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { PORTALS } from '../../../shared/portals.js';
 import { prisma } from '../config/database.js';
+import { getIntegrationStatus } from '../config/env.js';
 import { authenticate, authorizeRoles, validateBody } from '../middleware/auth.js';
-import { getPublicOverview, login, registerPatient, forgotPassword, resetPassword, getMe, updateProfile, logout, refreshSession, listNotifications, markNotificationRead } from '../controllers/authController.js';
+import { getPublicOverview, login, registerPatient, googleSignIn, forgotPassword, resetPassword, getMe, updateProfile, logout, refreshSession, listNotifications, markNotificationRead } from '../controllers/authController.js';
 import { getPortalDashboard } from '../controllers/portalDashboardController.js';
 import {
   listPatients,
@@ -41,6 +42,9 @@ import {
   listInvoices,
   createInvoice,
   recordPayment,
+  createRazorpayOrderForInvoice,
+  verifyRazorpayPaymentForInvoice,
+  handleRazorpayWebhook,
   createRefund,
   listInsuranceData,
   createInsuranceClaim,
@@ -60,11 +64,19 @@ const ALL_STAFF = PORTALS.map((p) => p.role).filter((r) => r !== 'PATIENT');
 // Public & Auth
 router.get('/health', async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
-  res.json({ success: true, service: 'MICRO360 Smart Hospital API v2', databaseConnected: true, timestamp: new Date().toISOString() });
+  res.json({
+    success: true,
+    service: 'MICRO360 Smart Hospital API v2',
+    databaseConnected: true,
+    integrations: getIntegrationStatus(),
+    timestamp: new Date().toISOString(),
+  });
 });
 router.get('/public/overview', getPublicOverview);
+router.post('/billing/razorpay/webhook', handleRazorpayWebhook);
 
 router.post('/auth/login', validateBody(z.object({ identifier: z.string().min(2), password: z.string().min(6), portalKey: z.string().optional() })), login);
+router.post('/auth/google', validateBody(z.object({ idToken: z.string().min(20), portalKey: z.string().optional() })), googleSignIn);
 router.post('/auth/register-patient', validateBody(z.object({
   firstName: z.string().min(2),
   lastName: z.string().min(1),
@@ -136,7 +148,14 @@ router.post('/pharmacy/dispense', authorizeRoles('HOSPITAL_ADMIN', 'PHARMACIST')
 router.get('/billing/invoices', authorizeRoles(...ALL_STAFF, 'PATIENT'), listInvoices);
 router.post('/billing/invoices', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER', 'RECEPTIONIST'), createInvoice);
 router.post('/billing/payments', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER', 'RECEPTIONIST', 'PATIENT'), recordPayment);
+router.post('/billing/razorpay/order', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER', 'RECEPTIONIST', 'PATIENT'), validateBody(z.object({ invoiceId: z.string().uuid(), amount: z.number().positive().optional() })), createRazorpayOrderForInvoice);
+router.post('/billing/razorpay/verify', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER', 'RECEPTIONIST', 'PATIENT'), validateBody(z.object({ invoiceId: z.string().uuid(), amountInr: z.number().positive().optional(), razorpayOrderId: z.string().min(6), razorpayPaymentId: z.string().min(6), razorpaySignature: z.string().min(10) })), verifyRazorpayPaymentForInvoice);
 router.post('/billing/refunds', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER'), createRefund);
+
+router.get('/integrations/status', authorizeRoles('HOSPITAL_ADMIN', 'BILLING_OFFICER'), async (_req, res) => {
+  const emailLogs = await prisma.emailNotificationLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20 });
+  res.json({ success: true, data: { integrations: getIntegrationStatus(), recentEmailLogs: emailLogs } });
+});
 
 router.get('/insurance', authorizeRoles('HOSPITAL_ADMIN', 'INSURANCE_COORDINATOR', 'BILLING_OFFICER', 'ANALYTICS_OFFICER'), listInsuranceData);
 router.post('/insurance/claims', authorizeRoles('HOSPITAL_ADMIN', 'INSURANCE_COORDINATOR', 'BILLING_OFFICER'), createInsuranceClaim);

@@ -7,6 +7,8 @@ import { ApiError, asyncHandler } from '../utils/http.js';
 import { signAccessToken, generateRefreshToken, hashToken } from '../utils/jwt.js';
 import { recordAudit, createNotification } from '../utils/audit.js';
 import { emitSyncEvent } from '../config/socket.js';
+import { verifyFirebaseIdToken } from '../services/firebaseService.js';
+import { sendTransactionalEmail } from '../services/brevoService.js';
 
 const resetCodeStore = new Map();
 
@@ -176,6 +178,15 @@ export const registerPatient = asyncHandler(async (req, res) => {
     message: `${created.patient.firstName} ${created.patient.lastName} self-registered online.`,
   });
   await recordAudit({ userId: created.user.id, action: 'PATIENT_REGISTERED', resource: 'Patient', resourceId: created.patient.id });
+  await sendTransactionalEmail({
+    userId: created.user.id,
+    toEmail: created.user.email,
+    toName: `${created.user.firstName} ${created.user.lastName}`,
+    templateKey: 'PATIENT_WELCOME',
+    params: { mrn: created.patient.mrn },
+    resourceType: 'Patient',
+    resourceId: created.patient.id,
+  });
   emitSyncEvent({ hospitalId: hospital.id, roles: ['RECEPTIONIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'], event: 'patient:registered', payload: { mrn: created.patient.mrn } });
 
   res.status(201).json({
@@ -258,6 +269,15 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     resource: 'Auth',
     metadata: { portalKey: portalKey || user.role },
   });
+  await sendTransactionalEmail({
+    userId: user.id,
+    toEmail: user.email,
+    toName: `${user.firstName} ${user.lastName}`,
+    templateKey: 'PASSWORD_RESET',
+    params: { code },
+    resourceType: 'Auth',
+    resourceId: user.id,
+  });
   res.json({
     success: true,
     message: 'Password reset verification code generated.',
@@ -293,6 +313,147 @@ export const resetPassword = asyncHandler(async (req, res) => {
   resetCodeStore.delete(user.id);
   await recordAudit({ userId: user.id, action: 'PASSWORD_RESET_COMPLETED', resource: 'Auth' });
   res.json({ success: true, message: 'Password updated cleanly. You may now sign in with your new password.' });
+});
+
+export const googleSignIn = asyncHandler(async (req, res) => {
+  const { idToken, portalKey } = req.body;
+  const fb = await verifyFirebaseIdToken(idToken);
+  const targetPortal = portalKey ? PORTAL_BY_KEY[portalKey] : null;
+  if (portalKey && !targetPortal) {
+    throw new ApiError(400, 'Invalid portal key.');
+  }
+
+  let user = await prisma.user.findFirst({
+    where: { OR: [{ firebaseUid: fb.uid }, { email: { equals: fb.email, mode: 'insensitive' } }] },
+    include: { staffProfile: { include: { department: true } }, patient: true },
+  });
+
+  if (user) {
+    if (!user.isActive || user.deletedAt) throw new ApiError(403, 'Account is disabled.');
+    if (targetPortal && user.role !== targetPortal.role) {
+      throw new ApiError(403, `Role ${user.role} cannot access the ${targetPortal.name}. Use your assigned portal.`);
+    }
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        firebaseUid: fb.uid,
+        authProvider: user.authProvider === 'LOCAL' ? 'BOTH' : user.authProvider,
+        emailVerified: user.emailVerified || fb.emailVerified,
+        avatarUrl: user.avatarUrl || fb.picture,
+        lastLoginAt: new Date(),
+      },
+      include: { staffProfile: { include: { department: true } }, patient: true },
+    });
+  } else {
+    if (targetPortal && targetPortal.key !== 'PATIENT') {
+      throw new ApiError(
+        403,
+        `No pre-authorized ${targetPortal.shortName} account matches ${fb.email}. Staff accounts are provisioned by Hospital Administration.`
+      );
+    }
+
+    const hospital = await prisma.hospital.findFirst({ where: { isActive: true } });
+    const branch = await prisma.branch.findFirst({ where: { hospitalId: hospital.id, isMain: true } });
+    const nameParts = (fb.name || fb.email.split('@')[0]).trim().split(/\s+/);
+    const firstName = nameParts[0] || 'Patient';
+    const lastName = nameParts.slice(1).join(' ') || 'Member';
+    const randomPwdHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(88001)');
+      const dupPatient = await tx.patient.findFirst({
+        where: { hospitalId: hospital.id, email: { equals: fb.email, mode: 'insensitive' } },
+      });
+      const maxRow = await tx.$queryRawUnsafe(`SELECT COALESCE(MAX(CAST(NULLIF(SUBSTRING(mrn FROM '([0-9]+)$'), '') AS BIGINT)), 0) AS n FROM "Patient"`);
+      const mrn = `M360-2026-${String(Number(maxRow?.[0]?.n || 0) + 1).padStart(4, '0')}`;
+
+      const newUser = await tx.user.create({
+        data: {
+          hospitalId: hospital.id,
+          branchId: branch.id,
+          email: fb.email,
+          username: `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}.${mrn.slice(-4)}`,
+          passwordHash: randomPwdHash,
+          firstName,
+          lastName,
+          phone: 'Pending Update',
+          role: 'PATIENT',
+          firebaseUid: fb.uid,
+          authProvider: 'GOOGLE',
+          emailVerified: fb.emailVerified,
+          avatarUrl: fb.picture,
+          lastLoginAt: new Date(),
+        },
+      });
+
+      const patient = dupPatient
+        ? await tx.patient.update({ where: { id: dupPatient.id }, data: { userId: newUser.id } })
+        : await tx.patient.create({
+            data: {
+              hospitalId: hospital.id,
+              branchId: branch.id,
+              userId: newUser.id,
+              mrn,
+              firstName,
+              lastName,
+              dateOfBirth: new Date('1995-01-01'),
+              gender: 'OTHER',
+              phone: 'Pending Update',
+              email: fb.email,
+            },
+          });
+
+      return { newUser, patient };
+    });
+
+    user = await prisma.user.findUnique({
+      where: { id: created.newUser.id },
+      include: { staffProfile: { include: { department: true } }, patient: true },
+    });
+
+    await createNotification({
+      role: 'RECEPTIONIST',
+      title: `New Google Patient (${created.patient.mrn})`,
+      message: `${firstName} ${lastName} signed in with Google.`,
+    });
+    await sendTransactionalEmail({
+      userId: user.id,
+      toEmail: user.email,
+      toName: `${user.firstName} ${user.lastName}`,
+      templateKey: 'PATIENT_WELCOME',
+      params: { mrn: created.patient.mrn },
+      resourceType: 'Patient',
+      resourceId: created.patient.id,
+    });
+    emitSyncEvent({
+      hospitalId: hospital.id,
+      roles: ['RECEPTIONIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+      event: 'patient:registered',
+      payload: { mrn: created.patient.mrn },
+    });
+  }
+
+  const accessToken = signAccessToken(user);
+  const rawRefresh = generateRefreshToken();
+  await prisma.userSession.create({
+    data: {
+      userId: user.id,
+      refreshTokenHash: hashToken(rawRefresh),
+      expiresAt: new Date(Date.now() + 7 * 86400000),
+    },
+  });
+
+  await recordAudit({
+    userId: user.id,
+    action: 'GOOGLE_LOGIN_SUCCESS',
+    resource: 'Auth',
+    metadata: { portalKey: portalKey || user.role },
+  });
+
+  res.json({
+    success: true,
+    data: { accessToken, refreshToken: rawRefresh, user: sanitizeUser(user) },
+  });
 });
 
 export const listNotifications = asyncHandler(async (req, res) => {

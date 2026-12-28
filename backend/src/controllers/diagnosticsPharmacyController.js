@@ -2,6 +2,7 @@ import { prisma } from '../config/database.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { recordAudit, createNotification } from '../utils/audit.js';
 import { emitSyncEvent } from '../config/socket.js';
+import { sendTransactionalEmail } from '../services/brevoService.js';
 
 // === LABORATORY ===
 export const listLabCatalog = asyncHandler(async (_req, res) => {
@@ -83,6 +84,17 @@ export const progressLabOrder = asyncHandler(async (req, res) => {
 
   if (status === 'RELEASED') {
     await createNotification({ userId: updated.patient.userId || null, role: 'DOCTOR', title: `Lab Report Released (${updated.orderNo})`, message: `${updated.test.name} verified and released.` });
+    if (updated.patient.email) {
+      await sendTransactionalEmail({
+        userId: updated.patient.userId || null,
+        toEmail: updated.patient.email,
+        toName: `${updated.patient.firstName} ${updated.patient.lastName}`,
+        templateKey: 'LAB_RESULT_RELEASED',
+        params: { orderNo: updated.orderNo },
+        resourceType: 'LabOrder',
+        resourceId: updated.id,
+      });
+    }
   }
   await recordAudit({ userId: req.user.id, action: `LAB_${status}`, resource: 'LabOrder', resourceId: updated.id });
   emitSyncEvent({ hospitalId: req.user.hospitalId, roles: ['DOCTOR', 'PATIENT', 'LAB_TECHNICIAN'], event: 'data:sync', payload: { type: 'lab_result', orderId: updated.id } });

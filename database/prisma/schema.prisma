@@ -4,8 +4,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ============================================================================
@@ -24,6 +25,7 @@ model Hospital {
   updatedAt    DateTime     @updatedAt
   branches     Branch[]
   departments  Department[]
+  floors       HospitalFloor[]
   users        User[]
   patients     Patient[]
   suppliers    Supplier[]
@@ -96,20 +98,28 @@ model User {
   firstName    String
   lastName     String
   phone        String
-  role         String
-  isActive     Boolean        @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  hospital     Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
-  branch       Branch?        @relation(fields: [branchId], references: [id])
-  staffProfile StaffProfile?
-  patient      Patient?
-  sessions     UserSession[]
-  auditLogs    AuditLog[]
+  role          String
+  firebaseUid   String?               @unique
+  authProvider  String                @default("LOCAL") // LOCAL, GOOGLE, BOTH
+  emailVerified Boolean               @default(false)
+  avatarUrl     String?
+  isActive      Boolean               @default(true)
+  deletedAt     DateTime?
+  lastLoginAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  hospital      Hospital              @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  branch        Branch?               @relation(fields: [branchId], references: [id])
+  staffProfile  StaffProfile?
+  patient       Patient?
+  sessions      UserSession[]
+  auditLogs     AuditLog[]
   notifications Notification[]
+  emailLogs     EmailNotificationLog[]
 
   @@index([role])
+  @@index([email])
+  @@index([firebaseUid])
 }
 
 model UserSession {
@@ -137,6 +147,19 @@ model GlobalSetting {
 // ============================================================================
 // 2. DEPARTMENTS, DOCTORS, NURSES & HR
 // ============================================================================
+
+model HospitalFloor {
+  id           String   @id @default(uuid())
+  hospitalId   String
+  code         String
+  name         String
+  wingsSummary String
+  sortOrder    Int      @default(1)
+  createdAt    DateTime @default(now())
+  hospital     Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, code])
+}
 
 model Department {
   id           String         @id @default(uuid())
@@ -259,6 +282,7 @@ model Patient {
   emergencyPhone   String?
   allergies        String?
   medicalHistory   String?
+  deletedAt        DateTime?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   hospital         Hospital           @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
@@ -285,6 +309,7 @@ model Patient {
 
   @@index([mrn])
   @@index([phone])
+  @@index([email])
 }
 
 model Appointment {
@@ -690,15 +715,24 @@ model InvoiceItem {
 }
 
 model Payment {
-  id             String   @id @default(uuid())
-  invoiceId      String
-  receiptNo      String   @unique
-  amount         Decimal  @db.Decimal(12, 2)
-  method         String   // CASH, UPI, CARD, INSURANCE, BANK_TRANSFER
-  transactionRef String
-  mode           String   @default("SANDBOX")
-  paidAt         DateTime @default(now())
-  invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  id                String    @id @default(uuid())
+  invoiceId         String
+  receiptNo         String    @unique
+  amount            Decimal   @db.Decimal(12, 2)
+  method            String    // CASH, UPI, CARD, INSURANCE, BANK_TRANSFER, RAZORPAY
+  transactionRef    String
+  mode              String    @default("SANDBOX") // SANDBOX, RAZORPAY_TEST, RAZORPAY_LIVE
+  status            String    @default("CAPTURED") // CREATED, CAPTURED, FAILED, REFUNDED
+  razorpayOrderId   String?   @unique
+  razorpayPaymentId String?   @unique
+  razorpaySignature String?
+  idempotencyKey    String?   @unique
+  verifiedAt        DateTime?
+  gatewayPayload    Json?
+  paidAt            DateTime  @default(now())
+  invoice           Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
 }
 
 model Refund {
@@ -866,6 +900,25 @@ model Notification {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmailNotificationLog {
+  id                String   @id @default(uuid())
+  userId            String?
+  recipientEmail    String
+  templateKey       String
+  subject           String
+  resourceType      String?
+  resourceId        String?
+  provider          String   @default("BREVO")
+  providerMessageId String?
+  status            String   @default("PENDING") // SENT, FAILED, SKIPPED_NO_CONFIG
+  errorMessage      String?
+  createdAt         DateTime @default(now())
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([recipientEmail, createdAt])
+  @@index([status])
 }
 
 model AuditLog {

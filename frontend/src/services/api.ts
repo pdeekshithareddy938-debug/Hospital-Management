@@ -1,30 +1,50 @@
+import axios, { AxiosRequestConfig } from 'axios';
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5055/api/v2';
 
 export function getToken(): string | null {
   return localStorage.getItem('micro360_v2_token');
 }
 
-export async function apiCall<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+const httpClient = axios.create({
+  baseURL: API_BASE,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 20000,
+});
+
+httpClient.interceptors.request.use((config) => {
   const token = getToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(json?.message || `HTTP ${res.status}`);
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
   }
-  return json.data as T;
+  return config;
+});
+
+export async function apiCall<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  try {
+    const config: AxiosRequestConfig = {
+      url: path,
+      method: (options.method || 'GET') as AxiosRequestConfig['method'],
+      data: options.body ? JSON.parse(String(options.body)) : undefined,
+      headers: (options.headers as Record<string, string>) || undefined,
+    };
+    const res = await httpClient.request(config);
+    return res.data?.data as T;
+  } catch (err: any) {
+    const serverMsg = err?.response?.data?.message;
+    const status = err?.response?.status;
+    throw new Error(serverMsg || (status ? `HTTP ${status}` : err?.message || 'Network error'));
+  }
 }
 
 export const smartApi = {
   getPublicOverview: () => apiCall('/public/overview'),
+  getIntegrationStatus: () => apiCall('/integrations/status'),
   login: (payload: { identifier: string; password: string; portalKey?: string }) =>
     apiCall<{ accessToken: string; refreshToken: string; user: any }>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  googleSignIn: (payload: { idToken: string; portalKey?: string }) =>
+    apiCall<{ accessToken: string; refreshToken: string; user: any }>('/auth/google', { method: 'POST', body: JSON.stringify(payload) }),
   registerPatient: (payload: Record<string, any>) =>
     apiCall('/auth/register-patient', { method: 'POST', body: JSON.stringify(payload) }),
   forgotPassword: (payload: { identifier: string; portalKey?: string }) =>
@@ -80,6 +100,15 @@ export const smartApi = {
   listInvoices: () => apiCall('/billing/invoices'),
   createInvoice: (payload: any) => apiCall('/billing/invoices', { method: 'POST', body: JSON.stringify(payload) }),
   recordPayment: (payload: any) => apiCall('/billing/payments', { method: 'POST', body: JSON.stringify(payload) }),
+  createRazorpayOrder: (payload: { invoiceId: string; amount?: number }) =>
+    apiCall('/billing/razorpay/order', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyRazorpayPayment: (payload: {
+    invoiceId: string;
+    amountInr?: number;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) => apiCall('/billing/razorpay/verify', { method: 'POST', body: JSON.stringify(payload) }),
   createRefund: (payload: any) => apiCall('/billing/refunds', { method: 'POST', body: JSON.stringify(payload) }),
 
   listInsurance: () => apiCall('/insurance'),

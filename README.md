@@ -57,4 +57,13 @@ MICRO360 combines a real-time, scroll-driven **6-Chapter 3D Architectural Hospit
 
 - **11 Consolidated Entry Portals** (`Super Admin`, `Hospital Admin`, `Patient`, `Reception`, `Doctor`, `Nurse`, `Emergency & IPD`, `Diagnostics`, `Pharmacy`, `Finance & Administration`, `Hospital Operations & Analytics`) connected to **19 RBAC roles** and **38 PostgreSQL Prisma models**.
 - **Live PostgreSQL HUD Telemetry**: `/api/v2/public/overview` streams live counts for Departments, Registered Patients, Doctors, Available Beds, and Active Appointments.
-- See [docs/DEMO_CREDENTIALS.md](docs/DEMO_CREDENTIALS.md) and [docs/API_REFERENCE.md](docs/API_REFERENCE.md) for all login routes and REST endpoints.
+- See [docs/DEMO_CREDENTIALS.md](docs/DEMO_CREDENTIALS.md), [docs/API_REFERENCE.md](docs/API_REFERENCE.md), and [docs/PRODUCTION_DEPLOYMENT_AND_API.md](docs/PRODUCTION_DEPLOYMENT_AND_API.md) for all login routes, REST endpoints, and production deployment steps.
+
+---
+
+## 5. Production Architecture & Integrations (Neon, Render, Vercel)
+
+- **Database (Neon PostgreSQL):** Configured with `DATABASE_URL` (pooled) and `DIRECT_URL` (direct) in `database/prisma/schema.prisma` plus non-destructive incremental SQL migrations under `database/prisma/migrations/`.
+- **Frontend (Vercel):** Configured in `frontend/vercel.json` (`npm run build` -> `dist`) with React Router fallback rewrites, Axios API client (`frontend/src/services/api.ts`), Firebase Google Sign-In (`frontend/src/services/firebaseClient.ts`), and Razorpay Checkout (`frontend/src/services/razorpayCheckout.ts`).
+- **Backend (Render):** Configured in `render.yaml` (`cd backend && npx prisma migrate deploy --schema=../database/prisma/schema.prisma && npm start`), health telemetry at `/health`, Firebase Admin token verification (`firebaseService.js`), Brevo transactional email templates & delivery audit logs (`brevoService.js`), and Razorpay signature/webhook HMAC verification (`razorpayService.js`).
+- **Environment Templates:** See root `.env.example`, `backend/.env.example`, and `frontend/.env.example`. Never commit real credentials or private keys.
